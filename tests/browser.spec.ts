@@ -236,3 +236,38 @@ test('sans configuration Riot, aucun code n’est envoyé et le mode manuel rest
   await add(page)
   await expect(page.getByLabel('Champion', { exact: true })).toBeVisible()
 })
+
+test('rattrapage des anciennes parties après une première synchro sans doublon ni perte de notes', async ({ page }) => {
+  const calls: { since: number; known: string[] }[] = []
+  const now = Date.now()
+  const recent = { matchId: 'EUW1_RECENT', id: 'EUW1_RECENT', ts: now - 3600000, queue: '420', champion: 'Ashe', result: 'win', role: 'ADC', k: 7, d: 2, a: 10 }
+  const older = { ...recent, id: 'EUW1_OLD', matchId: 'EUW1_OLD', ts: now - 10 * 86400000, champion: 'Jinx' }
+  await page.route('**/api/status', (r) => r.fulfill({ json: { configured: true } }))
+  await page.route('**/api/sync', async (r) => {
+    const input = JSON.parse(r.request().postData()!)
+    calls.push(input)
+    const matching = [recent, older].filter(g => g.ts >= input.since)
+    return r.fulfill({ json: { puuid: 'p', ids: matching.map(g=>g.id), ts: now, more: false, games: matching.filter(g=>!input.known.includes(g.id)) } })
+  })
+  await page.locator('.hero .primary').click()
+  await page.getByLabel('Nom Riot').fill('Testeur')
+  await page.getByLabel('Tagline').fill('EUW')
+  await page.getByLabel('Premier import').selectOption('1')
+  await page.getByText('Enregistrer et synchroniser').click()
+  await page.getByLabel('Code de synchronisation').fill('mock-code-123456')
+  await page.locator('dialog .primary').click()
+  await page.getByText('Débriefer · Ashe').click()
+  await page.getByLabel('Note personnelle 9', { exact: true }).click()
+  await page.getByText('Enregistrer', {exact:true}).click()
+  await expect(page.locator('dialog')).toHaveCount(0)
+  await navigate(page,'Paramètres')
+  await page.getByLabel('Premier import').selectOption('30')
+  await page.getByRole('button',{name:'Rechercher les anciennes parties',exact:true}).click()
+  await page.getByRole('button',{name:'Synchroniser',exact:true}).click()
+  await expect.poll(()=>calls.length).toBe(2)
+  expect(calls[1].since).toBeLessThan(now-29*86400000)
+  expect(calls[1].known).toContain('EUW1_RECENT')
+  await navigate(page,'Historique')
+  await expect(page.locator('.game')).toHaveCount(2)
+  await expect(page.locator('.game summary').filter({hasText:'Ashe'})).toContainText('9/10')
+})

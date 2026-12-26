@@ -20,7 +20,19 @@ export function api(env: Record<string, string | undefined>, call = fetch) {
   app.get('/api/status', (_req, res) => {
     res.set('Cache-Control', 'no-store').json({ configured })
   })
-  app.post('/api/sync', express.json({ limit: '192kb' }), async (req, res) => {
+  app.post('/api/sync', (_req, res, next) => {
+    // Diagnostic minimal : no auth headers, Riot ID, request body or personal match details.
+    const started = Date.now()
+    res.on('finish', () => {
+      if (env.VERCEL === '1') console.info(JSON.stringify({
+        event: 'minary_sync', status: res.statusCode,
+        durationMs: Date.now() - started,
+        imported: res.locals.imported,
+        more: res.locals.more,
+      }))
+    })
+    next()
+  }, express.json({ limit: '192kb' }), async (req, res) => {
     res.set('Cache-Control', 'no-store')
     const fail = (status: number, error: string) => {
       res.status(status).json({ error })
@@ -47,7 +59,10 @@ export function api(env: Record<string, string | undefined>, call = fetch) {
     if (busy) return fail(409, 'Une synchronisation est déjà en cours.')
     busy = true
     try {
-      res.json(await sync(input.data))
+      const data = await sync(input.data)
+      res.locals.imported = data.games.length
+      res.locals.more = data.more
+      res.json(data)
     } catch (e) {
       if (e instanceof ApiError) {
         if (e.retry) res.set('Retry-After', String(e.retry))

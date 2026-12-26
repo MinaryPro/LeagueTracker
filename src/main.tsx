@@ -17,7 +17,7 @@ import {
   X,
   ArrowUpRight,
 } from 'lucide-react'
-import { type Profile, type State, queues, date, clock, recent } from './model'
+import { type Profile, type State, type Queue, queues, date, clock, recent } from './model'
 import {
   Context,
   type Page,
@@ -57,7 +57,7 @@ const pages = {
   Paramètres: Settings,
 }
 function Shell() {
-  const { p, state, commit, go, page, open, busy, sync, demo, toggleDemo } = useTracker()
+  const { p, state, commit, go, page, open, busy, sync, demo, toggleDemo, syncResult } = useTracker()
   const [menu, setMenu] = useState(false),
     [online, setOnline] = useState(navigator.onLine)
   const last = p.synced[p.queue]
@@ -215,6 +215,11 @@ function Shell() {
             <Add />
           </div>
         </header>
+        {!demo && syncResult && (
+          <div className="notice" role="status" aria-label="Résultat de la synchronisation Riot" style={{ marginBottom: 16 }}>
+            {syncResult}
+          </div>
+        )}
         {page === 'Dashboard' ? (
           <Dashboard />
         ) : page === 'Paramètres' ? (
@@ -301,7 +306,8 @@ function App({ initial }: { initial: State }) {
     [modal, open] = useState<Modal | null>(null),
     [filter, setFilter] = useState(emptyFilter),
     [busy, setBusy] = useState(false),
-    [message, notify] = useState('')
+    [message, notify] = useState(''),
+    [syncReport, setSyncReport] = useState<{ profile: string; queue: Queue; text: string }>()
   const real = useRef<State | null>(null),
     writing = useRef(false),
     demo = !!real.current
@@ -370,12 +376,16 @@ function App({ initial }: { initial: State }) {
   }
   async function sync(password?: string) {
     if (busy || demo || writing.current) return
+    const report = (text: string) => setSyncReport({ profile: p.id, queue: p.queue, text })
+    setSyncReport(undefined)
     if (!p.riot || !p.tag) {
+      report('Renseigne ton compte Riot pour synchroniser.')
       open({ type: 'settings' })
       return
     }
     const code = password || sessionStorage.getItem('sync-code')
     if (!code) {
+      report('Saisis ton code privé de synchronisation.')
       open({ type: 'sync' })
       return
     }
@@ -408,6 +418,7 @@ function App({ initial }: { initial: State }) {
         if (current.puuid && current.puuid !== data.puuid)
           throw Error('Compte différent. Crée un autre profil.')
         if (data.games.some((g) => candidates(current, g).length)) {
+          report('Des parties sont à rapprocher de ton historique. Vérifie les correspondances.')
           open({ type: 'merge', data, queue: q })
           return
         }
@@ -419,14 +430,13 @@ function App({ initial }: { initial: State }) {
           return
         progress(count)
         if (!data.more) {
-          notify(
-            count
-              ? count +
-                  (count === 1 ? ' partie importée en ' : ' parties importées en ') +
-                  queues[q] +
-                  '.'
-              : 'Déjà à jour en ' + queues[q] + '.',
-          )
+          const result = count
+            ? count + (count === 1 ? ' partie importée en ' : ' parties importées en ') + queues[q] + '.'
+            : data.ids.length === 0
+              ? 'Aucune partie trouvée en ' + queues[q] + ' depuis le ' + date(since) + '. Vérifie la file ou élargis la période dans Paramètres.'
+              : 'Déjà à jour en ' + queues[q] + '.'
+          report(result)
+          notify(result)
           return
         }
         if (current.games.length === next.games.length)
@@ -435,15 +445,13 @@ function App({ initial }: { initial: State }) {
         await new Promise((resolve) => setTimeout(resolve, 1300))
       }
     } catch (e) {
-      notify(
-        abort.signal.aborted
-          ? 'Synchronisation interrompue. Les lots enregistrés sont conservés.'
-          : e instanceof TypeError
-            ? 'Serveur inaccessible. Vérifie ta connexion.'
-            : e instanceof Error
-              ? e.message
-              : 'Échec de la synchronisation.',
-      )
+      const result = abort.signal.aborted
+        ? 'Synchronisation interrompue. Les lots enregistrés sont conservés.'
+        : e instanceof TypeError
+          ? 'Serveur inaccessible. Vérifie ta connexion.'
+          : e instanceof Error ? e.message : 'Échec de la synchronisation.'
+      report(result)
+      notify(result)
     } finally {
       countDown(0)
       controller.current = null
@@ -472,6 +480,7 @@ function App({ initial }: { initial: State }) {
         toggleDemo,
         busy,
         sync,
+        syncResult: syncReport?.profile === p.id && syncReport.queue === p.queue ? syncReport.text : '',
       }}
     >
       <DragonContext.Provider value={dragon}>
@@ -499,7 +508,7 @@ function App({ initial }: { initial: State }) {
             role="status"
             popover="manual"
             ref={(el) => {
-              if (el && !el.matches(':popover-open')) el.showPopover()
+              if (el && typeof el.showPopover === 'function' && !el.matches(':popover-open')) el.showPopover()
             }}
             onClick={() => notify('')}
           >

@@ -76,8 +76,14 @@ export function ProfileForm({ modal = false }: { modal?: boolean }) {
       return notify('Renseigne à la fois ton nom Riot et ton tag.')
     if (p.puuid && p.region !== draft.region)
       return notify('Pour changer de région, crée un profil distinct.')
+    const backfill = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'backfill'
+    // Keep games, notes and ignored match IDs. Only discard the incremental cursor
+    // when the requested depth changes, or the user explicitly requests a backfill.
+    const synced = data.days !== p.days ? {} : { ...p.synced }
+    if (backfill) delete synced[data.queue]
     const result = profileSchema.safeParse({
       ...p,
+      synced,
       name: data.name,
       region: data.region,
       queue: data.queue,
@@ -95,7 +101,11 @@ export function ProfileForm({ modal = false }: { modal?: boolean }) {
     if (await update(result.data, modal)) {
       if (p.queue !== data.queue) setFilter({ days: 0, role: '', champ: '' })
       if (modal && !demo && data.tag) open({ type: 'sync' })
-      else notify('Profil enregistré.')
+      else notify(
+        backfill || data.days !== p.days
+          ? 'Période d’import enregistrée. Clique sur Synchroniser pour rechercher les anciennes parties.'
+          : 'Profil enregistré.',
+      )
     }
   }
   return (
@@ -131,7 +141,7 @@ export function ProfileForm({ modal = false }: { modal?: boolean }) {
         </label>
       </div>
       <label>
-        Premier import par file
+        Période de recherche des anciennes parties
         <Select
           label="Premier import"
           value={String(draft.days)}
@@ -211,6 +221,17 @@ export function ProfileForm({ modal = false }: { modal?: boolean }) {
       <button className="primary">
         {modal ? 'Enregistrer et synchroniser' : 'Enregistrer le profil'}
       </button>
+      {!modal && !demo && (
+        <>
+          <button type="submit" name="action" value="backfill" disabled={!draft.riot || !draft.tag}>
+            Rechercher les anciennes parties
+          </button>
+          <small>
+            Enregistre la période choisie et relance la recherche pour la file sélectionnée au prochain clic
+            sur Synchroniser. Tes parties et débriefs existants restent intacts ; aucun doublon n’est ajouté.
+          </small>
+        </>
+      )}
     </form>
   )
 }

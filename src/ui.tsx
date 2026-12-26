@@ -36,6 +36,7 @@ export type Tracker = {
   toggleDemo: () => void
   busy: boolean
   sync: (password?: string) => void
+  syncResult: string
 }
 export const Context = createContext<Tracker>(null!)
 export function useTracker() {
