@@ -47,7 +47,7 @@ Si le serveur est absent, le site statique continue de fonctionner en mode manue
 
 ## Déploiement sur Vercel (version de test indépendante)
 
-Le projet utilise Vite pour le site statique et les fonctions Node de Vercel dans `api/status.ts` et `api/sync.ts`. Le serveur local n’est pas requis. Importer le code source dans un projet Vercel dédié (framework Vite, Node 24, `npm ci`, `npm run build`, sortie `dist`). Ne pas publier `.env` ni `node_modules`.
+Le projet utilise Vite pour le site statique et les fonctions Node de Vercel dans `api/status.mjs` et `api/sync.mjs`. Le serveur local n’est pas requis. Le build actualise le module serveur ESM compilé `server/vercel-app.mjs` depuis `server/app.ts`. Importer le code source dans un projet Vercel dédié (framework Vite, Node 24, `npm ci`, `npm run build`, sortie `dist`). Ne pas publier `.env` ni `node_modules`.
 
 Le site manuel fonctionne immédiatement. Pour activer Riot, ajouter `RIOT_API_KEY` et `SYNC_PASSWORD` comme variables secrètes du projet, sur l’environnement déployé, puis redéployer. Le code de synchronisation doit être indépendant, fort et privé ; ne jamais placer la clé Riot dans l’interface. Les limites en mémoire sont propres à chaque instance Vercel, pas une limite distribuée ; conserver cet usage privé et respecter les quotas Riot (le service respecte aussi Retry-After). Tester les routes et les fonctionnalités sur le déploiement avant de remplacer un site existant. Les données restent dans le navigateur, par domaine ; exporter avant toute migration.
 

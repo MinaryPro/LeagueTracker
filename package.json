@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.13"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,7 @@
     "start": "node --env-file-if-exists=.env --experimental-strip-types server/start.ts",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "test:e2e": "playwright test",
-    "prebuild": "node server/prepare-ocr.js",
+    "prebuild": "node server/prepare-ocr.js && node server/build-vercel-api.mjs",
     "predev": "node server/prepare-ocr.js"
   },
   "dependencies": {
@@ -37,6 +37,7 @@
     "fake-indexeddb": "^6.2.9",
     "prettier": "^3.10.3",
     "typescript": "^5.9.3",
-    "vite": "^7.3.8"
+    "vite": "^7.3.8",
+    "esbuild": "0.28.2"
   }
 }
