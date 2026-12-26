@@ -1,0 +1,238 @@
+import { test, expect, type Page } from '@playwright/test'
+const errors = new WeakMap<Page, string[]>()
+test.beforeEach(async ({ page }) => {
+  errors.set(page, [])
+  page.on('pageerror', (e) => errors.get(page)!.push(e.message))
+  await page.route('https://ddragon.leagueoflegends.com/**', (r) => r.abort())
+  await page.goto('/')
+  await expect(page.getByText('Prêt pour la Faille ?')).toBeVisible()
+})
+test.afterEach(({ page }) => expect(errors.get(page)).toEqual([]))
+async function navigate(page: Page, name: string) {
+  if (await page.getByLabel('Menu', { exact: true }).isVisible())
+    await page.getByLabel('Menu', { exact: true }).click()
+  await page.locator('nav').getByRole('button', { name, exact: true }).click()
+  await expect(page.locator('h1')).toHaveText(name)
+}
+const add = (page: Page) => page.locator('.actions .primary').click()
+test('saisie hors ligne, rechargement, édition, filtre puis objectif', async ({ page, context }) => {
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+  await context.setOffline(true)
+  await page.reload()
+  await add(page)
+  const dialog = page.locator('dialog')
+  await dialog.getByLabel('Champion', { exact: true }).fill('Jinx')
+  await dialog.getByLabel('Coller des statistiques').fill('Victoire 10/0/12 225 CS 31:45 +23 LP')
+  await dialog.getByText('Appliquer les valeurs reconnues').click()
+  await dialog.getByLabel('Note personnelle 8', { exact: true }).click()
+  await dialog.getByLabel('Tilt 0', { exact: true }).click()
+  await dialog.getByText('Bon farm').click()
+  await dialog.getByLabel('Commentaire').fill('Exemple local')
+  await dialog.getByText('Enregistrer', { exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await page.reload()
+  await navigate(page, 'Historique')
+  await page.locator('.game summary').click()
+  await expect(page.getByText('Exemple local')).toBeVisible()
+  await expect(page.locator('.game summary')).toContainText('10 / 0 / 12')
+  await page.getByText('Modifier', { exact: true }).click()
+  await dialog.getByLabel('LP', { exact: true }).fill('0')
+  await dialog.getByText('Enregistrer', { exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('.game summary')).toContainText('0 LP')
+  await page.getByLabel('File', { exact: true }).selectOption('440')
+  await expect(page.locator('.game')).toHaveCount(0)
+  await page.getByLabel('File', { exact: true }).selectOption('420')
+  await navigate(page, 'Objectifs')
+  await page.getByText('Créer un objectif').click()
+  await page.getByLabel('Cible').fill('20')
+  await page.getByText('Enregistrer l’objectif').click()
+  await expect(page.getByText('1 / 20')).toBeVisible()
+})
+test('synchronisation simulée puis débrief et seconde synchro sans doublon', async ({ page }) => {
+  const requests: string[] = []
+  await page.route('**/api/status', (r) => r.fulfill({ json: { configured: true } }))
+  await page.route('**/api/sync', (r) => {
+    requests.push(r.request().postData()!)
+    return r.fulfill({
+      json: {
+        puuid: 'p',
+        ids: ['EUW1_12'],
+        ts: Date.now(),
+        more: false,
+        games: [
+          {
+            matchId: 'EUW1_12',
+            id: 'EUW1_12',
+            ts: Date.now() - 1900000,
+            queue: '420',
+            champion: 'Ashe',
+            result: 'loss',
+            role: 'ADC',
+            k: 1,
+            d: 8,
+            a: 9,
+          },
+        ],
+      },
+    })
+  })
+  await page.locator('.hero .primary').click()
+  await page.getByLabel('Nom Riot').fill('Mon nom')
+  await page.getByLabel('Tagline').fill('EUW')
+  await page.getByText('Enregistrer et synchroniser').click()
+  await page.getByLabel('Code de synchronisation').fill('mon-code-test-321')
+  await page.locator('dialog .primary').click()
+  await page.getByText('Débriefer · Ashe').click()
+  await page.getByLabel('Tilt 3', { exact: true }).click()
+  await page.getByLabel('Note personnelle 9', { exact: true }).click()
+  await page.getByLabel('Commentaire').fill('privé')
+  await page.keyboard.press('Control+Enter')
+  await expect(page.locator('dialog')).toHaveCount(0)
+  await page.getByLabel('Synchroniser', { exact: true }).click()
+  await expect.poll(() => requests.length).toBe(2)
+  expect(requests[1]).not.toContain('privé')
+  expect(requests[1]).toContain('EUW1_12')
+  await expect(page.locator('.game')).toHaveCount(1)
+  await expect(page.locator('.game summary')).toContainText('9/10')
+})
+test('démonstration temporaire, navigation et menus sans débordement à 375 et 1366 px', async ({
+  page,
+}) => {
+  await page.getByText('Voir la démo').click()
+  for (const width of [375, 1366]) {
+    await page.setViewportSize({ width, height: 820 })
+    for (const name of [
+      'Historique',
+      'Champions',
+      'Matchups',
+      'Progression',
+      'Sessions',
+      'Performance & Mental',
+      'Objectifs',
+      'Paramètres',
+      'Dashboard',
+    ]) {
+      await navigate(page, name)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(
+        width,
+      )
+    }
+  }
+  await page.getByText('Quitter la démo').click()
+  await page.reload()
+  await expect(page.locator('.game')).toHaveCount(0)
+})
+test('OCR réellement exécuté en local sur une capture synthétique', async ({ page }) => {
+  await add(page)
+  const data = await page.evaluate(() => {
+    const c = document.createElement('canvas')
+    c.width = 650
+    c.height = 100
+    const ctx = c.getContext('2d')!
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, 650, 100)
+    ctx.fillStyle = '#111'
+    ctx.font = '42px Arial'
+    ctx.fillText('Victory    12 / 3 / 8', 24, 65)
+    return c.toDataURL().split(',')[1]
+  })
+  await page
+    .locator('.drop input')
+    .setInputFiles({ name: 'test.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') })
+  await page.getByText('Lire la capture').click()
+  await expect(page.getByLabel('Coller des statistiques')).toHaveValue(/Victory/i, { timeout: 20000 })
+})
+test('mobile, rang et ajustement, profil, import JSON et sauvegarde restaurée', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByText('Définir mon rang').click()
+  await page.getByLabel('Rang', { exact: true }).selectOption('Diamant')
+  await page.getByLabel('LP', { exact: true }).fill('80')
+  await page.getByText('Enregistrer le rang').click()
+  await navigate(page, 'Progression')
+  await page.getByText('Ajuster le rang').click()
+  await page.getByText('Appliquer une variation').click()
+  await page.getByLabel('Variation signée').fill('25')
+  await page.getByText('Enregistrer le rang').click()
+  await expect(page.locator('h2').first()).toContainText('Diamant III · 5 LP')
+  await navigate(page, 'Paramètres')
+  page.on('dialog', (d) => d.accept())
+  await page.getByLabel('Importer une sauvegarde JSON').setInputFiles({
+    name: 'old.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ profiles: [{ setup: { name: 'Legacy' }, games: [] }] })),
+  })
+  await expect(page.locator('h1')).toHaveText('Dashboard')
+  await expect(page.locator('.profile strong')).toHaveText('Legacy · import')
+  await navigate(page, 'Paramètres')
+  await page.getByText('Restaurer la sauvegarde locale').click()
+  await expect(page.locator('.profile strong')).toHaveText('Mon profil')
+  await expect(page.locator('.metric').first()).toContainText('Diamant III')
+})
+test('quota temporaire puis reprise et rapprochement avec une saisie locale', async ({ page }) => {
+  await add(page)
+  const dialog = page.locator('dialog')
+  await dialog.getByLabel('Champion', { exact: true }).fill('Jinx')
+  await dialog.getByLabel('Commentaire').fill('Ma note locale')
+  await dialog.getByLabel('Tilt 0', { exact: true }).click()
+  await dialog.getByText('Enregistrer', { exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  let calls = 0
+  await page.route('**/api/status', (r) => r.fulfill({ json: { configured: true } }))
+  await page.route('**/api/sync', (r) => {
+    if (++calls === 1)
+      return r.fulfill({ status: 429, headers: { 'Retry-After': '1' }, json: { error: 'quota' } })
+    return r.fulfill({
+      json: {
+        puuid: 'p',
+        ids: ['EUW1_12'],
+        ts: Date.now(),
+        more: false,
+        games: [
+          {
+            matchId: 'EUW1_12',
+            id: 'EUW1_12',
+            ts: Date.now() - 1900000,
+            queue: '420',
+            champion: 'Jinx',
+            result: 'win',
+            role: 'ADC',
+            k: 5,
+            d: 0,
+            a: 7,
+          },
+        ],
+      },
+    })
+  })
+  await page.getByLabel('Synchroniser', { exact: true }).click()
+  await page.getByLabel('Nom Riot').fill('Mon nom')
+  await page.getByLabel('Tagline').fill('EUW')
+  await page.getByText('Enregistrer et synchroniser').click()
+  await page.getByLabel('Code de synchronisation').fill('mon-code-test-321')
+  await page.locator('dialog .primary').click()
+  await dialog.locator('select').selectOption({ index: 1 })
+  await page.getByText('Confirmer l’import').click()
+  await expect(dialog).toHaveCount(0)
+  expect(calls).toBe(2)
+  await expect(page.locator('.game')).toHaveCount(1)
+  await page.locator('.game summary').click()
+  await expect(page.getByText('Ma note locale')).toBeVisible()
+  await expect(page.locator('.game summary')).toContainText('5 / 0 / 7')
+})
+
+test('sans configuration Riot, aucun code n’est envoyé et le mode manuel reste accessible', async ({
+  page,
+}) => {
+  await page.locator('.hero .primary').click()
+  await page.getByLabel('Nom Riot').fill('Testeur')
+  await page.getByLabel('Tagline').fill('EUW')
+  await page.getByText('Enregistrer et synchroniser').click()
+  await expect(page.getByText(/Serveur Riot absent/)).toBeVisible()
+  await expect(page.getByLabel('Code de synchronisation')).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await add(page)
+  await expect(page.getByLabel('Champion', { exact: true })).toBeVisible()
+})

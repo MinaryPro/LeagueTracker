@@ -1,0 +1,526 @@
+import { createRoot } from 'react-dom/client'
+import { useState, useEffect, useRef } from 'react'
+import {
+  BrainCircuit,
+  ChartNoAxesCombined,
+  ChevronDown,
+  ChevronLeft,
+  Clock3,
+  History,
+  LayoutDashboard,
+  Menu,
+  RefreshCw,
+  Settings,
+  Shield,
+  Swords,
+  Target,
+  X,
+  ArrowUpRight,
+} from 'lucide-react'
+import { type Profile, type State, queues, date, clock, recent } from './model'
+import {
+  Context,
+  type Page,
+  type Modal,
+  useTracker,
+  emptyFilter,
+  Add,
+  Offline,
+  QueueChoice,
+  Period,
+  DragonContext,
+  useDataDragon,
+  Filters,
+  Spinner,
+  Dialog,
+  ChampionsList,
+} from './ui'
+import { load, save } from './storage'
+import { merge } from './ranks'
+import { SyncDialog, MergeDialog, Quota, fetchGames, candidates } from './sync'
+import { demoState } from './demo'
+import { Dashboard, Progression } from './Dashboard'
+import { HistoryPage, Analysis, Goals, GoalDialog } from './Analysis'
+import { SettingsPage, RankDialog, ProfileForm, NewProfile } from './Settings'
+import { GameDialog } from './GameDialog'
+import './style.css'
+
+const pages = {
+  Dashboard: LayoutDashboard,
+  Historique: History,
+  Champions: Shield,
+  Matchups: Swords,
+  Progression: ChartNoAxesCombined,
+  Sessions: Clock3,
+  'Performance & Mental': BrainCircuit,
+  Objectifs: Target,
+  Paramètres: Settings,
+}
+function Shell() {
+  const { p, state, commit, go, page, open, busy, sync, demo, toggleDemo } = useTracker()
+  const [menu, setMenu] = useState(false),
+    [online, setOnline] = useState(navigator.onLine)
+  const last = p.synced[p.queue]
+  useEffect(() => {
+    const listen = () => setOnline(navigator.onLine)
+    window.addEventListener('online', listen)
+    window.addEventListener('offline', listen)
+    return () => {
+      window.removeEventListener('online', listen)
+      window.removeEventListener('offline', listen)
+    }
+  }, [])
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenu(false)
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLSelectElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        document.querySelector('dialog') ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.metaKey
+      )
+        return
+      if (!busy && e.key === 'n') open({ type: 'game' })
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  })
+  return (
+    <>
+      {menu && <button className="scrim" onClick={() => setMenu(false)} aria-label="Fermer le menu" />}
+      <aside className={menu ? 'visible' : ''}>
+        <div className="brand">
+          <img src="./logo.svg" alt="" />
+          MINARY <b>TRACKER</b>
+          <button className="mobile icon" aria-label="Replier" onClick={() => setMenu(false)}>
+            <ChevronLeft />
+          </button>
+        </div>
+        <div className="profile row">
+          <span
+            className="avatar"
+            style={
+              p.avatar
+                ? {
+                    backgroundImage: 'url(' + p.avatar + ')',
+                    backgroundPosition: 'center',
+                    backgroundSize: 'cover',
+                  }
+                : {}
+            }
+          />
+          <div>
+            <strong>{p.name}</strong>
+            <small>
+              {p.region} · {p.riot ? p.riot + '#' + p.tag : 'Profil local'}
+            </small>
+          </div>
+          <ChevronDown size={16} />
+          <select
+            aria-label="Profil"
+            value={p.id}
+            disabled={busy}
+            onChange={async (e) => {
+              const active = e.target.value
+              setMenu(false)
+              if (!active) open({ type: 'new' })
+              else if (await commit({ ...state, active })) go('Dashboard')
+            }}
+          >
+            {state.profiles.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+            <option value="">+ Nouveau profil</option>
+          </select>
+        </div>
+        <nav>
+          {(Object.keys(pages) as Page[]).map((label, i) => {
+            const Icon = pages[label]
+            return (
+              <div key={label} className={i === 8 ? 'bottom' : ''}>
+                {i === 0 && <h4>Suivi</h4>}
+                {i === 4 && <h4>Analyse</h4>}
+                {i === 8 && (
+                  <div className="links">
+                    {p.links.map((l, i) => (
+                      <a href={l.url} key={i} target="_blank" rel="noopener noreferrer">
+                        {l.name}
+                        <ArrowUpRight size={14} />
+                      </a>
+                    ))}
+                  </div>
+                )}
+                <button
+                  className={page === label ? 'active' : ''}
+                  aria-current={page === label ? 'page' : undefined}
+                  onClick={() => {
+                    go(label)
+                    setMenu(false)
+                  }}
+                >
+                  <Icon />
+                  {label}
+                </button>
+              </div>
+            )
+          })}
+        </nav>
+        <div className="status">
+          {!online ? (
+            <Offline />
+          ) : (
+            <>
+              <i className={last ? 'live' : ''} />
+              {demo
+                ? 'Données fictives'
+                : last
+                  ? 'Synchro · ' + date(last) + ' ' + clock(last)
+                  : 'Mode local'}
+            </>
+          )}
+        </div>
+      </aside>
+      <main>
+        {demo && (
+          <div className="demo row spread">
+            Démo · Données fictives, modifications temporaires
+            <button onClick={toggleDemo}>
+              <X />
+              Quitter la démo
+            </button>
+          </div>
+        )}
+        <header className="top row spread">
+          <div className="row">
+            <button className="mobile icon" aria-label="Menu" onClick={() => setMenu(true)}>
+              <Menu />
+            </button>
+            <h1>{page}</h1>
+          </div>
+          <div className="row actions">
+            <button
+              className="sync"
+              aria-label="Synchroniser"
+              disabled={busy || !online || demo}
+              onClick={() => sync()}
+            >
+              {busy ? <Spinner /> : <RefreshCw />}
+              <span>{busy ? 'Import en cours' : 'Synchroniser'}</span>
+            </button>
+            <Add />
+          </div>
+        </header>
+        {page === 'Dashboard' ? (
+          <Dashboard />
+        ) : page === 'Paramètres' ? (
+          <SettingsPage />
+        ) : (
+          <>
+            {page === 'Objectifs' || page === 'Progression' ? (
+              <div className="row bar">
+                <QueueChoice />
+                {page === 'Progression' && <Period />}
+              </div>
+            ) : (
+              <Filters />
+            )}
+            {page === 'Historique' ? (
+              <HistoryPage />
+            ) : page === 'Progression' ? (
+              <Progression />
+            ) : page === 'Objectifs' ? (
+              <Goals />
+            ) : (
+              <Analysis />
+            )}
+          </>
+        )}
+      </main>
+    </>
+  )
+}
+function Capture({ src }: { src: string }) {
+  const [zoom, set] = useState(1)
+  return (
+    <Dialog title="Capture" wide>
+      <div className="row">
+        <button onClick={() => set(Math.max(1, zoom - 0.5))}>−</button>
+        <button onClick={() => set(1)}>{zoom * 100} %</button>
+        <button onClick={() => set(Math.min(5, zoom + 0.5))}>+</button>
+      </div>
+      <div className="preview">
+        <img style={{ width: zoom * 100 + '%' }} src={src} alt="Capture de fin de partie" />
+      </div>
+    </Dialog>
+  )
+}
+function Modals({ modal: m }: { modal: Modal }) {
+  const { open } = useTracker()
+  switch (m.type) {
+    case 'game':
+      return <GameDialog original={m.game} express={m.express} />
+    case 'settings':
+      return (
+        <Dialog title="Compte Riot">
+          <ProfileForm modal />
+        </Dialog>
+      )
+    case 'rank':
+      return <RankDialog />
+    case 'new':
+      return <NewProfile />
+    case 'goal':
+      return <GoalDialog />
+    case 'image':
+      return <Capture src={m.src} />
+    case 'sync':
+      return <SyncDialog />
+    case 'merge':
+      return <MergeDialog data={m.data} queue={m.queue} />
+    case 'filters':
+      return (
+        <Dialog title="Filtres">
+          <div className="stack">
+            <Filters />
+            <button className="primary" onClick={() => open(null)}>
+              Voir les résultats
+            </button>
+          </div>
+        </Dialog>
+      )
+  }
+}
+function App({ initial }: { initial: State }) {
+  const [state, set] = useState(initial),
+    [page, setPage] = useState<Page>('Dashboard'),
+    [modal, open] = useState<Modal | null>(null),
+    [filter, setFilter] = useState(emptyFilter),
+    [busy, setBusy] = useState(false),
+    [message, notify] = useState('')
+  const real = useRef<State | null>(null),
+    writing = useRef(false),
+    demo = !!real.current
+  const [imported, progress] = useState(0),
+    [wait, countDown] = useState(0)
+  const controller = useRef<AbortController | null>(null)
+  const dragon = useDataDragon()
+  const p = state.profiles.find((x) => x.id === state.active) ?? state.profiles[0]
+  const all = p.games.filter((g) => g.queue === p.queue).sort(recent)
+  const games = all.filter(
+    (g) =>
+      (!filter.days || Date.now() - g.ts <= filter.days * 86400000) &&
+      (!filter.role || filter.role === g.role) &&
+      (!filter.champ || filter.champ === g.champion),
+  )
+  useEffect(() => {
+    const id = setTimeout(() => notify(''), 6000)
+    return () => clearTimeout(id)
+  }, [message])
+  function go(to: Page) {
+    setPage(to)
+    open(null)
+    window.scrollTo(0, 0)
+  }
+  function toggleDemo() {
+    if (busy || writing.current) return
+    if (real.current) {
+      set(real.current)
+      real.current = null
+    } else {
+      real.current = state
+      set(demoState())
+    }
+    setFilter(emptyFilter)
+    go('Dashboard')
+  }
+  async function persist(s: State, backup = false) {
+    if (writing.current) return false
+    writing.current = true
+    try {
+      if (!real.current) await save(s, backup)
+      set(s)
+      if (state.active !== s.active) setFilter(emptyFilter)
+      return true
+    } catch (e) {
+      notify(e instanceof Error ? 'Sauvegarde impossible. ' + e.message : 'Sauvegarde impossible.')
+      return false
+    } finally {
+      writing.current = false
+    }
+  }
+  async function commit(s: State, backup = false) {
+    if (busy) {
+      notify('Attends la fin de la synchronisation.')
+      return false
+    }
+    return persist(s, backup)
+  }
+  async function update(profile: Profile, close = false) {
+    const ok = await commit({
+      ...state,
+      profiles: state.profiles.map((x) => (x.id === profile.id ? profile : x)),
+    })
+    if (ok && close) open(null)
+    return ok
+  }
+  async function sync(password?: string) {
+    if (busy || demo || writing.current) return
+    if (!p.riot || !p.tag) {
+      open({ type: 'settings' })
+      return
+    }
+    const code = password || sessionStorage.getItem('sync-code')
+    if (!code) {
+      open({ type: 'sync' })
+      return
+    }
+    const abort = new AbortController()
+    controller.current = abort
+    progress(0)
+    setBusy(true)
+    open(null)
+    try {
+      let current = p,
+        count = 0,
+        retries = 0
+      const q = p.queue,
+        since = Math.max(0, p.synced[q] ? p.synced[q]! - 2 * 86400000 : Date.now() - p.days * 86400000)
+      while (true) {
+        let data
+        try {
+          data = await fetchGames(current, code, since, abort.signal)
+        } catch (e) {
+          if (!(e instanceof Quota) || e.seconds > 125 || ++retries > 3) throw e
+          for (let seconds = e.seconds; seconds > 0; seconds--) {
+            abort.signal.throwIfAborted()
+            countDown(seconds)
+            await new Promise((resolve) => setTimeout(resolve, 1000))
+          }
+          countDown(0)
+          continue
+        }
+        abort.signal.throwIfAborted()
+        if (current.puuid && current.puuid !== data.puuid)
+          throw Error('Compte différent. Crée un autre profil.')
+        if (data.games.some((g) => candidates(current, g).length)) {
+          open({ type: 'merge', data, queue: q })
+          return
+        }
+        const next = merge(current, q, data)
+        count += next.games.length - current.games.length
+        if (
+          !(await persist({ ...state, profiles: state.profiles.map((x) => (x.id === p.id ? next : x)) }))
+        )
+          return
+        progress(count)
+        if (!data.more) {
+          notify(
+            count
+              ? count +
+                  (count === 1 ? ' partie importée en ' : ' parties importées en ') +
+                  queues[q] +
+                  '.'
+              : 'Déjà à jour en ' + queues[q] + '.',
+          )
+          return
+        }
+        if (current.games.length === next.games.length)
+          throw Error('Import interrompu. Vérifie la période.')
+        current = next
+        await new Promise((resolve) => setTimeout(resolve, 1300))
+      }
+    } catch (e) {
+      notify(
+        abort.signal.aborted
+          ? 'Synchronisation interrompue. Les lots enregistrés sont conservés.'
+          : e instanceof TypeError
+            ? 'Serveur inaccessible. Vérifie ta connexion.'
+            : e instanceof Error
+              ? e.message
+              : 'Échec de la synchronisation.',
+      )
+    } finally {
+      countDown(0)
+      controller.current = null
+      setBusy(false)
+    }
+  }
+  useEffect(() => {
+    if (p.auto && p.riot && p.tag && navigator.onLine && sessionStorage.getItem('sync-code')) void sync()
+  }, [])
+  return (
+    <Context.Provider
+      value={{
+        p,
+        state,
+        go,
+        page,
+        open,
+        commit,
+        update,
+        notify,
+        filter,
+        setFilter,
+        all,
+        games,
+        demo,
+        toggleDemo,
+        busy,
+        sync,
+      }}
+    >
+      <DragonContext.Provider value={dragon}>
+        <div inert={busy}>
+          <Shell />
+        </div>
+        {busy && (
+          <div className="pending">
+            <Spinner />
+            <span role="status">
+              {wait
+                ? 'Quota Riot · reprise dans ' + wait + ' s'
+                : imported
+                  ? imported + ' parties enregistrées…'
+                  : 'Synchronisation Riot en cours…'}
+            </span>
+            <button onClick={() => controller.current?.abort()}>Arrêter</button>
+          </div>
+        )}
+        <ChampionsList />
+        {modal && <Modals modal={modal} />}
+        {message && (
+          <button
+            className="toast"
+            role="status"
+            popover="manual"
+            ref={(el) => {
+              if (el && !el.matches(':popover-open')) el.showPopover()
+            }}
+            onClick={() => notify('')}
+          >
+            {message}
+            <X />
+          </button>
+        )}
+      </DragonContext.Provider>
+    </Context.Provider>
+  )
+}
+const root = createRoot(document.getElementById('root')!)
+load()
+  .then((initial) => root.render(<App initial={initial} />))
+  .catch(() =>
+    root.render(
+      <p>
+        Impossible d’ouvrir IndexedDB. Autorise le stockage local et recharge la page. Aucune donnée n’a
+        été remplacée.
+      </p>,
+    ),
+  )
+if (import.meta.env.PROD && 'serviceWorker' in navigator)
+  navigator.serviceWorker.register('./sw.js').catch(() => {})
