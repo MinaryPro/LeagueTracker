@@ -298,7 +298,7 @@ test('rattrapage des anciennes parties après une première synchro sans doublon
 
 test('fiche match : classement, MVP/ACE, cache de chronologie, ancien journal intact', async ({
   page,
-}) => {
+}, testInfo) => {
   const roster = Array.from({ length: 10 }, (_, i) => ({
     champion: 'Champion' + i,
     team: i < 5 ? 100 : 200,
@@ -375,10 +375,23 @@ test('fiche match : classement, MVP/ACE, cache de chronologie, ancien journal in
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await page.getByRole('button', { name: 'Fiche du match', exact: true }).click()
   await expect(page.locator('.matchTable')).toHaveCount(1)
+  await expect(page.locator('.matchTable .playerRow')).toHaveCount(10)
+  await expect(page.locator('.matchTeamTitle')).toHaveCount(2)
+  await expect(page.locator('.teamTotals')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('fiche-mobile.png') })
+  expect(
+    await page.locator('.matchTableScroll').evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true)
+  await page.getByRole('button', { name: 'Classement', exact: true }).click()
+  await expect(page.locator('.matchTable .playerRow').first().locator('.playerRating')).toContainText(
+    '#1',
+  )
+  await expect(page.locator('.matchTable .playerRow').last().locator('.playerRating')).toContainText(
+    '#10',
+  )
+  await page.getByRole('button', { name: 'Par équipes', exact: true }).click()
   await page.setViewportSize({ width: 1366, height: 900 })
-  await expect(page.locator('.matchTable tbody tr')).toHaveCount(10)
-  await expect(page.locator('.matchTable tbody tr').first().locator('td').first()).toContainText('#1')
-  await expect(page.locator('.matchTable tbody tr').last().locator('td').first()).toContainText('#10')
+  await expect(page.locator('.matchTable .playerRow')).toHaveCount(10)
   await expect(page.locator('.matchTable tr.allyPlayer')).toHaveCount(5)
   await expect(page.locator('.matchTable tr.enemyPlayer')).toHaveCount(5)
   await expect(page.getByText('MVP', { exact: true })).toBeVisible()

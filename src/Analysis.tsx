@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import { Line, LineChart, Tooltip, ResponsiveContainer, XAxis, YAxis, CartesianGrid } from 'recharts'
 import { baseRank, RankFields } from './Settings'
-import { useTracker, Empty, Dialog, Panel, Select, Portrait, Gear, GearStrip } from './ui'
+import { useTracker, Empty, Dialog, Panel, Select, Portrait, GearIcon, GearStrip } from './ui'
 import {
   date,
   clock,
@@ -109,7 +109,7 @@ export function GameRows({ list }: { list: Game[] }) {
                     {date(g.ts)} {clock(g.ts)}
                   </span>
                   <span>{queues[g.queue]}</span>
-                  <span>{g.matchId || 'Manuel'}</span>
+                  <span title={g.matchId || 'Manuel'}>{g.matchId ? 'Partie Riot' : 'Manuel'}</span>
                   <span>
                     LP ·{' '}
                     {g.lp == null
@@ -133,7 +133,20 @@ export function GameRows({ list }: { list: Game[] }) {
                   <span>Dégâts · {fmt(g.dmg)} k</span>
                   <span>Or · {fmt(g.gold)}</span>
                 </div>
-                <Gear g={g} />
+                <div className="compactGameGear">
+                  {(['items', 'spells', 'runes'] as const).map((kind, i) =>
+                    g[kind]?.length ? (
+                      <div key={kind}>
+                        <small>{['Objets', 'Sorts', 'Runes'][i]}</small>
+                        <span className="gearStrip">
+                          {g[kind]?.map((id, j) => (
+                            <GearIcon key={j} kind={kind} id={id} />
+                          ))}
+                        </span>
+                      </div>
+                    ) : null,
+                  )}
+                </div>
                 {g.roster && (
                   <div className="row wrap matchLineups">
                     {[...new Set(g.roster.map((x) => x.team))].map((team) => (
