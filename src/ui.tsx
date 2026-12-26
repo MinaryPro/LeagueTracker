@@ -9,13 +9,14 @@ export type Page =
   | 'Matchups'
   | 'Progression'
   | 'Sessions'
-  | 'Performance & Mental'
+  | 'Performance'
   | 'Objectifs'
   | 'Paramètres'
 export type Modal =
   | { type: 'game'; game?: Game; express?: boolean }
   | { type: 'rank' | 'new' | 'sync' | 'settings' | 'goal' | 'filters' }
   | { type: 'image'; src: string }
+  | { type: 'match'; game: Game }
   | { type: 'merge'; data: Sync; queue: Queue }
 export type Filter = { days: number; champ: string; role: string }
 export const emptyFilter: Filter = { days: 0, champ: '', role: '' }
@@ -251,6 +252,8 @@ type Dragon = {
   items: Record<string, string>
   spells: Record<string, string>
   runes: Record<string, string>
+  spellIcons: Record<string, string>
+  runeIcons: Record<string, string>
 }
 const base = 'https://ddragon.leagueoflegends.com/'
 export const DragonContext = createContext<Dragon>({
@@ -259,10 +262,20 @@ export const DragonContext = createContext<Dragon>({
   items: {},
   spells: {},
   runes: {},
+  spellIcons: {},
+  runeIcons: {},
 })
 const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 export function useDataDragon() {
-  const [info, set] = useState<Dragon>({ version: '', names: {}, items: {}, spells: {}, runes: {} })
+  const [info, set] = useState<Dragon>({
+    version: '',
+    names: {},
+    items: {},
+    spells: {},
+    runes: {},
+    spellIcons: {},
+    runeIcons: {},
+  })
   useEffect(() => {
     const get = async (url: string) => {
       const r = await fetch(base + url)
@@ -287,9 +300,14 @@ export function useDataDragon() {
         data('summoner'),
         data('runesReforged'),
       ])
-      const runes: Record<string, string> = {}
+      const runes: Record<string, string> = {},
+        runeIcons: Record<string, string> = {}
       for (const path of paths)
-        for (const slot of path.slots) for (const r of slot.runes) runes[r.id] = r.name
+        for (const slot of path.slots)
+          for (const r of slot.runes) {
+            runes[r.id] = r.name
+            runeIcons[r.id] = r.icon
+          }
       set((d) => ({
         ...d,
         items: Object.fromEntries(
@@ -299,6 +317,13 @@ export function useDataDragon() {
           Object.values<{ key: string; name: string }>(spells.data).map((v) => [v.key, v.name]),
         ),
         runes,
+        runeIcons,
+        spellIcons: Object.fromEntries(
+          Object.values<{ key: string; image: { full: string } }>(spells.data).map((v) => [
+            v.key,
+            v.image.full,
+          ]),
+        ),
       }))
     }
     load().catch(() => {})
@@ -314,12 +339,51 @@ export function Portrait({ name }: { name: string }) {
       {id && !error ? (
         <img
           alt=""
+          loading="lazy"
           src={base + 'cdn/' + version + '/img/champion/' + id + '.png'}
           onError={() => set(true)}
         />
       ) : (
         name.slice(0, 2).toUpperCase()
       )}
+    </span>
+  )
+}
+export function GearIcon({ kind, id }: { kind: 'items' | 'spells' | 'runes'; id: number }) {
+  const d = useContext(DragonContext)
+  const name = d[kind][id] || '#' + id
+  const path =
+    kind === 'items'
+      ? d.items[id]
+        ? 'cdn/' + d.version + '/img/item/' + id + '.png'
+        : ''
+      : kind === 'spells'
+        ? d.spellIcons[id]
+          ? 'cdn/' + d.version + '/img/spell/' + d.spellIcons[id]
+          : ''
+        : d.runeIcons[id]
+          ? 'cdn/img/' + d.runeIcons[id]
+          : ''
+  return (
+    <span className={'gearIcon ' + kind} title={name} aria-label={name}>
+      {path ? <img loading="lazy" alt={name} src={base + path} /> : <small>{id || '·'}</small>}
+    </span>
+  )
+}
+export function GearStrip({
+  g,
+  compact = false,
+}: {
+  g: Pick<Game, 'items' | 'spells' | 'runes'>
+  compact?: boolean
+}) {
+  return (
+    <span className={'gearStrip ' + (compact ? 'compact' : '')}>
+      {g.items?.map((id, i) => (
+        <GearIcon key={'i' + i} kind="items" id={id} />
+      ))}
+      {!compact && g.spells?.map((id, i) => <GearIcon key={'s' + i} kind="spells" id={id} />)}
+      {!compact && g.runes?.slice(0, 2).map((id, i) => <GearIcon key={'r' + i} kind="runes" id={id} />)}
     </span>
   )
 }

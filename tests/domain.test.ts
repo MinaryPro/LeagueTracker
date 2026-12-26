@@ -188,3 +188,26 @@ test('migration JSON v4, restauration atomique IndexedDB, base historique intact
     false,
   )
 })
+
+test('MVP et ACE sont attribués une fois, score borné, sans dépendance de Riot', async () => {
+  const { rankPlayers } = await import('../src/matchScore.ts')
+  const players = Array.from({ length: 10 }, (_, i) => ({
+    champion: 'Champion' + i,
+    team: i < 5 ? 100 : 200,
+    self: i === 0,
+    role: 'Top' as const,
+    k: i,
+    d: 1,
+    a: 3,
+    items: [],
+    spells: [],
+    runes: [],
+    gold: 1000 + i * 100,
+  }))
+  const result = rankPlayers(players, 100)
+  assert.equal(result.length, 10)
+  assert.equal(result.filter((r) => r.award === 'MVP').length, 1)
+  assert.equal(result.find((r) => r.award === 'MVP')?.player.team, 100)
+  assert.equal(result.find((r) => r.award === 'ACE')?.player.team, 200)
+  assert.ok(result.every((r) => r.score >= 0 && r.score <= 10))
+})

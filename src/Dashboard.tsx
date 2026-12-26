@@ -259,7 +259,6 @@ function Summary() {
     ['Place moyenne', s.placement == null ? '—' : '#' + fmt(s.placement)],
     ['Top 2', s.placement == null ? '—' : String(s.top2)],
     ['Note sur 10', fmt(s.note)],
-    ['Tilt sur 10', fmt(s.tilt)],
   ]
   return (
     <Panel title="Bilan des parties" icon={<Medal />}>
@@ -319,8 +318,8 @@ export function Dashboard() {
   const alert =
     all[0] &&
     Date.now() - all[0].ts < 7200000 &&
-    ((p.tiltLimit > 0 && (all[0].tilt ?? 0) >= p.tiltLimit) ||
-      (p.lossLimit > 0 && stats(sessions(all)[0]).streak <= -p.lossLimit))
+    p.lossLimit > 0 &&
+    stats(sessions(all)[0]).streak <= -p.lossLimit
   return (
     <>
       <div className="hero" style={p.banner ? { backgroundImage: 'url(' + p.banner + ')' } : {}}>
@@ -379,7 +378,7 @@ export function Dashboard() {
       </div>
       {alert && (
         <div className="notice">
-          Seuil de tilt ou série de défaites atteint. Pense à faire une pause avant la prochaine partie.
+          Série de défaites atteinte. Pense à faire une pause avant la prochaine partie.
         </div>
       )}
       <div className="row spread summary">
@@ -509,7 +508,7 @@ export function Dashboard() {
           <Panel
             title="Piste de progression"
             icon={<Sparkles />}
-            action={<Next to="Performance & Mental">Mental</Next>}
+            action={<Next to="Performance">Performance</Next>}
           >
             <p>{advice(games)}</p>
           </Panel>

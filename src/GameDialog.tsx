@@ -420,19 +420,20 @@ export function GameDialog({ original, express = false }: { original?: Game; exp
           </div>
         )}
         <Scale min={1} name="Note personnelle" value={g.note} onChange={(note) => patch({ note })} />
-        <Scale min={0} name="Tilt" value={g.tilt} onChange={(tilt) => patch({ tilt })} />
         <div className="row wrap tags">
-          {tags.map((t) => (
-            <button
-              type="button"
-              className="chip"
-              key={t}
-              aria-pressed={g.tags.includes(t)}
-              onClick={() => toggle(t)}
-            >
-              {t}
-            </button>
-          ))}
+          {tags
+            .filter((t) => t.toLowerCase() !== 'tilt')
+            .map((t) => (
+              <button
+                type="button"
+                className="chip"
+                key={t}
+                aria-pressed={g.tags.includes(t)}
+                onClick={() => toggle(t)}
+              >
+                {t}
+              </button>
+            ))}
           <input
             aria-label="Tag libre"
             placeholder="+ Nouveau tag"

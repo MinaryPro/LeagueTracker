@@ -43,6 +43,7 @@ import { Dashboard, Progression } from './Dashboard'
 import { HistoryPage, Analysis, Goals, GoalDialog } from './Analysis'
 import { SettingsPage, RankDialog, ProfileForm, NewProfile } from './Settings'
 import { GameDialog } from './GameDialog'
+import { MatchDialog } from './MatchDetail'
 import './style.css'
 
 const pages = {
@@ -52,7 +53,7 @@ const pages = {
   Matchups: Swords,
   Progression: ChartNoAxesCombined,
   Sessions: Clock3,
-  'Performance & Mental': BrainCircuit,
+  Performance: BrainCircuit,
   Objectifs: Target,
   Paramètres: Settings,
 }
@@ -216,7 +217,12 @@ function Shell() {
           </div>
         </header>
         {!demo && syncResult && (
-          <div className="notice" role="status" aria-label="Résultat de la synchronisation Riot" style={{ marginBottom: 16 }}>
+          <div
+            className="notice"
+            role="status"
+            aria-label="Résultat de la synchronisation Riot"
+            style={{ marginBottom: 16 }}
+          >
             {syncResult}
           </div>
         )}
@@ -267,6 +273,8 @@ function Capture({ src }: { src: string }) {
 function Modals({ modal: m }: { modal: Modal }) {
   const { open } = useTracker()
   switch (m.type) {
+    case 'match':
+      return <MatchDialog game={m.game} />
     case 'game':
       return <GameDialog original={m.game} express={m.express} />
     case 'settings':
@@ -433,7 +441,11 @@ function App({ initial }: { initial: State }) {
           const result = count
             ? count + (count === 1 ? ' partie importée en ' : ' parties importées en ') + queues[q] + '.'
             : data.ids.length === 0
-              ? 'Aucune partie trouvée en ' + queues[q] + ' depuis le ' + date(since) + '. Vérifie la file ou élargis la période dans Paramètres.'
+              ? 'Aucune partie trouvée en ' +
+                queues[q] +
+                ' depuis le ' +
+                date(since) +
+                '. Vérifie la file ou élargis la période dans Paramètres.'
               : 'Déjà à jour en ' + queues[q] + '.'
           report(result)
           notify(result)
@@ -449,7 +461,9 @@ function App({ initial }: { initial: State }) {
         ? 'Synchronisation interrompue. Les lots enregistrés sont conservés.'
         : e instanceof TypeError
           ? 'Serveur inaccessible. Vérifie ta connexion.'
-          : e instanceof Error ? e.message : 'Échec de la synchronisation.'
+          : e instanceof Error
+            ? e.message
+            : 'Échec de la synchronisation.'
       report(result)
       notify(result)
     } finally {
@@ -508,7 +522,8 @@ function App({ initial }: { initial: State }) {
             role="status"
             popover="manual"
             ref={(el) => {
-              if (el && typeof el.showPopover === 'function' && !el.matches(':popover-open')) el.showPopover()
+              if (el && typeof el.showPopover === 'function' && !el.matches(':popover-open'))
+                el.showPopover()
             }}
             onClick={() => notify('')}
           >

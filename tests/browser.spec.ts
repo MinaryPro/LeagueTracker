@@ -27,7 +27,6 @@ test('saisie hors ligne, rechargement, édition, filtre puis objectif', async ({
   await dialog.getByLabel('Coller des statistiques').fill('Victoire 10/0/12 225 CS 31:45 +23 LP')
   await dialog.getByText('Appliquer les valeurs reconnues').click()
   await dialog.getByLabel('Note personnelle 8', { exact: true }).click()
-  await dialog.getByLabel('Tilt 0', { exact: true }).click()
   await dialog.getByText('Bon farm').click()
   await dialog.getByLabel('Commentaire').fill('Exemple local')
   await dialog.getByText('Enregistrer', { exact: true }).click()
@@ -86,7 +85,6 @@ test('synchronisation simulée puis débrief et seconde synchro sans doublon', a
   await page.getByLabel('Code de synchronisation').fill('mon-code-test-321')
   await page.locator('dialog .primary').click()
   await page.getByText('Débriefer · Ashe').click()
-  await page.getByLabel('Tilt 3', { exact: true }).click()
   await page.getByLabel('Note personnelle 9', { exact: true }).click()
   await page.getByLabel('Commentaire').fill('privé')
   await page.keyboard.press('Control+Enter')
@@ -110,7 +108,7 @@ test('démonstration temporaire, navigation et menus sans débordement à 375 et
       'Matchups',
       'Progression',
       'Sessions',
-      'Performance & Mental',
+      'Performance',
       'Objectifs',
       'Paramètres',
       'Dashboard',
@@ -176,7 +174,6 @@ test('quota temporaire puis reprise et rapprochement avec une saisie locale', as
   const dialog = page.locator('dialog')
   await dialog.getByLabel('Champion', { exact: true }).fill('Jinx')
   await dialog.getByLabel('Commentaire').fill('Ma note locale')
-  await dialog.getByLabel('Tilt 0', { exact: true }).click()
   await dialog.getByText('Enregistrer', { exact: true }).click()
   await expect(dialog).toHaveCount(0)
   let calls = 0
@@ -237,17 +234,44 @@ test('sans configuration Riot, aucun code n’est envoyé et le mode manuel rest
   await expect(page.getByLabel('Champion', { exact: true })).toBeVisible()
 })
 
-test('rattrapage des anciennes parties après une première synchro sans doublon ni perte de notes', async ({ page }) => {
+test('rattrapage des anciennes parties après une première synchro sans doublon ni perte de notes', async ({
+  page,
+}) => {
   const calls: { since: number; known: string[] }[] = []
   const now = Date.now()
-  const recent = { matchId: 'EUW1_RECENT', id: 'EUW1_RECENT', ts: now - 3600000, queue: '420', champion: 'Ashe', result: 'win', role: 'ADC', k: 7, d: 2, a: 10 }
-  const older = { ...recent, id: 'EUW1_OLD', matchId: 'EUW1_OLD', ts: now - 10 * 86400000, champion: 'Jinx' }
+  const recent = {
+    matchId: 'EUW1_RECENT',
+    id: 'EUW1_RECENT',
+    ts: now - 3600000,
+    queue: '420',
+    champion: 'Ashe',
+    result: 'win',
+    role: 'ADC',
+    k: 7,
+    d: 2,
+    a: 10,
+  }
+  const older = {
+    ...recent,
+    id: 'EUW1_OLD',
+    matchId: 'EUW1_OLD',
+    ts: now - 10 * 86400000,
+    champion: 'Jinx',
+  }
   await page.route('**/api/status', (r) => r.fulfill({ json: { configured: true } }))
   await page.route('**/api/sync', async (r) => {
     const input = JSON.parse(r.request().postData()!)
     calls.push(input)
-    const matching = [recent, older].filter(g => g.ts >= input.since)
-    return r.fulfill({ json: { puuid: 'p', ids: matching.map(g=>g.id), ts: now, more: false, games: matching.filter(g=>!input.known.includes(g.id)) } })
+    const matching = [recent, older].filter((g) => g.ts >= input.since)
+    return r.fulfill({
+      json: {
+        puuid: 'p',
+        ids: matching.map((g) => g.id),
+        ts: now,
+        more: false,
+        games: matching.filter((g) => !input.known.includes(g.id)),
+      },
+    })
   })
   await page.locator('.hero .primary').click()
   await page.getByLabel('Nom Riot').fill('Testeur')
@@ -258,16 +282,110 @@ test('rattrapage des anciennes parties après une première synchro sans doublon
   await page.locator('dialog .primary').click()
   await page.getByText('Débriefer · Ashe').click()
   await page.getByLabel('Note personnelle 9', { exact: true }).click()
-  await page.getByText('Enregistrer', {exact:true}).click()
+  await page.getByText('Enregistrer', { exact: true }).click()
   await expect(page.locator('dialog')).toHaveCount(0)
-  await navigate(page,'Paramètres')
+  await navigate(page, 'Paramètres')
   await page.getByLabel('Premier import').selectOption('30')
-  await page.getByRole('button',{name:'Rechercher les anciennes parties',exact:true}).click()
-  await page.getByRole('button',{name:'Synchroniser',exact:true}).click()
-  await expect.poll(()=>calls.length).toBe(2)
-  expect(calls[1].since).toBeLessThan(now-29*86400000)
+  await page.getByRole('button', { name: 'Rechercher les anciennes parties', exact: true }).click()
+  await page.getByRole('button', { name: 'Synchroniser', exact: true }).click()
+  await expect.poll(() => calls.length).toBe(2)
+  expect(calls[1].since).toBeLessThan(now - 29 * 86400000)
   expect(calls[1].known).toContain('EUW1_RECENT')
-  await navigate(page,'Historique')
+  await navigate(page, 'Historique')
   await expect(page.locator('.game')).toHaveCount(2)
-  await expect(page.locator('.game summary').filter({hasText:'Ashe'})).toContainText('9/10')
+  await expect(page.locator('.game summary').filter({ hasText: 'Ashe' })).toContainText('9/10')
+})
+
+test('fiche match : classement, MVP/ACE, cache de chronologie, ancien journal intact', async ({
+  page,
+}) => {
+  const roster = Array.from({ length: 10 }, (_, i) => ({
+    champion: 'Champion' + i,
+    team: i < 5 ? 100 : 200,
+    self: i === 0,
+    role: 'Top',
+    k: i,
+    d: 2,
+    a: 4,
+    cs: 130,
+    vision: 15,
+    damage: 16000 + i * 10,
+    gold: 10000,
+    items: [1001],
+    runes: [],
+    spells: [],
+  }))
+  let detailCalls = 0
+  await page.route('**/api/status', (r) => r.fulfill({ json: { configured: true } }))
+  await page.route('**/api/sync', (r) =>
+    r.fulfill({
+      json: {
+        puuid: 'p',
+        ids: ['EUW1_12'],
+        ts: Date.now(),
+        more: false,
+        games: [
+          {
+            matchId: 'EUW1_12',
+            id: 'EUW1_12',
+            ts: Date.now() - 1900000,
+            queue: '420',
+            champion: 'Champion0',
+            role: 'Top',
+            result: 'win',
+            k: 1,
+            d: 2,
+            a: 4,
+            roster,
+          },
+        ],
+      },
+    }),
+  )
+  await page.route('**/api/detail', (r) => {
+    detailCalls++
+    return r.fulfill({
+      json: {
+        roster,
+        timeline: {
+          frames: [
+            { minute: 0, allyGold: 2500, enemyGold: 2500, cs: 0, opponentCs: 0 },
+            { minute: 1, allyGold: 3000, enemyGold: 2800, cs: 4, opponentCs: 2 },
+          ],
+          events: [{ minute: 1, type: 'ITEM_PURCHASED', item: 1001, label: 'Achat' }],
+        },
+      },
+    })
+  })
+  await page.locator('.hero .primary').click()
+  await page.getByLabel('Nom Riot').fill('Testeur')
+  await page.getByLabel('Tagline').fill('EUW')
+  await page.getByText('Enregistrer et synchroniser').click()
+  await page.getByLabel('Code de synchronisation').fill('mon-code-test-321')
+  await page.locator('dialog .primary').click()
+  await page.getByText('Débriefer · Champion0').click()
+  await expect(page.getByLabel('Tilt 0', { exact: true })).toHaveCount(0)
+  await page.getByLabel('Note personnelle 9', { exact: true }).click()
+  await page.getByLabel('Commentaire').fill('note conservée')
+  await page.keyboard.press('Control+Enter')
+  await navigate(page, 'Historique')
+  await page.locator('.game summary').click()
+  await page.getByText('Fiche du match').click()
+  await expect(page.locator('.matchTable tbody tr')).toHaveCount(10)
+  await expect(page.getByText('MVP', { exact: true })).toBeVisible()
+  await expect(page.getByText('ACE', { exact: true })).toBeVisible()
+  expect(detailCalls).toBe(0)
+  await page.getByText('Charger la chronologie (à la demande)').click()
+  await expect(page.getByText('Chronologie du match')).toBeVisible()
+  expect(detailCalls).toBe(1)
+  await page.getByLabel('Fermer', { exact: true }).click()
+  await page.reload()
+  await navigate(page, 'Historique')
+  await page.locator('.game summary').click()
+  await expect(page.getByText('note conservée')).toBeVisible()
+  await page.getByText('Fiche du match').click()
+  await expect(page.getByText('Chronologie du match')).toBeVisible()
+  expect(detailCalls).toBe(1)
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })

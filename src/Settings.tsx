@@ -101,11 +101,12 @@ export function ProfileForm({ modal = false }: { modal?: boolean }) {
     if (await update(result.data, modal)) {
       if (p.queue !== data.queue) setFilter({ days: 0, role: '', champ: '' })
       if (modal && !demo && data.tag) open({ type: 'sync' })
-      else notify(
-        backfill || data.days !== p.days
-          ? 'Période d’import enregistrée. Clique sur Synchroniser pour rechercher les anciennes parties.'
-          : 'Profil enregistré.',
-      )
+      else
+        notify(
+          backfill || data.days !== p.days
+            ? 'Période d’import enregistrée. Clique sur Synchroniser pour rechercher les anciennes parties.'
+            : 'Profil enregistré.',
+        )
     }
   }
   return (
@@ -165,16 +166,6 @@ export function ProfileForm({ modal = false }: { modal?: boolean }) {
         <>
           <div className="pair">
             <label>
-              Alerte tilt (0 = désactivée)
-              <input
-                type="number"
-                min={0}
-                max={10}
-                value={draft.tiltLimit}
-                onChange={(e) => set({ ...draft, tiltLimit: +e.target.value })}
-              />
-            </label>
-            <label>
               Défaites de suite (0 = désactivée)
               <input
                 type="number"
@@ -227,8 +218,9 @@ export function ProfileForm({ modal = false }: { modal?: boolean }) {
             Rechercher les anciennes parties
           </button>
           <small>
-            Enregistre la période choisie et relance la recherche pour la file sélectionnée au prochain clic
-            sur Synchroniser. Tes parties et débriefs existants restent intacts ; aucun doublon n’est ajouté.
+            Enregistre la période choisie et relance la recherche pour la file sélectionnée au prochain
+            clic sur Synchroniser. Tes parties et débriefs existants restent intacts ; aucun doublon
+            n’est ajouté.
           </small>
         </>
       )}

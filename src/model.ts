@@ -60,7 +60,6 @@ export const defaultTags = [
   'Mauvaise macro',
   'Bon teamfight',
   'Mauvais focus',
-  'Tilt',
   'Fatigue',
   'Bonne vision',
   'Erreur de draft',
@@ -90,6 +89,34 @@ export const sampleSchema = rankSchema.extend({
 })
 export type Sample = z.infer<typeof sampleSchema>
 const img = str.regex(/^data:image\/(?:png|webp|jpeg|jpg|gif);base64,[A-Za-z0-9+/=\s]+$/i).optional()
+export const playerSchema = z.object({
+  champion: str.max(80),
+  team: nat,
+  self: z.boolean(),
+  role: z.enum(roles),
+  k: nat,
+  d: nat,
+  a: nat,
+  cs: count,
+  vision: count,
+  damage: count,
+  gold: count,
+  items: z.array(nat).max(7),
+  spells: z.array(nat).max(2),
+  runes: z.array(nat).max(12),
+})
+export type MatchPlayer = z.infer<typeof playerSchema>
+export const rosterSchema = z.array(playerSchema).min(1).max(20)
+export const timelineSchema = z.object({
+  frames: z
+    .array(z.object({ minute: nat, allyGold: nat, enemyGold: nat, cs: count, opponentCs: count }))
+    .max(240),
+  events: z
+    .array(z.object({ minute: nat, type: str.max(40), item: count, label: str.max(100) }))
+    .max(500),
+})
+export const detailSchema = z.object({ roster: rosterSchema, timeline: timelineSchema.optional() })
+export type MatchDetail = z.infer<typeof detailSchema>
 export const gameSchema = z.object({
   id: str,
   ts: timestamp,
@@ -113,6 +140,7 @@ export const gameSchema = z.object({
   vision: count,
   dmg: opt,
   gold: count,
+  roster: rosterSchema.optional(),
   items: z.array(nat).optional(),
   spells: z.array(nat).optional(),
   runes: z.array(nat).optional(),

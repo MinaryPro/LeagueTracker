@@ -4,6 +4,8 @@ import {
   uid,
   initial,
   stateSchema,
+  detailSchema,
+  type MatchDetail,
   profileSchema,
   tiers,
   tierKeys,
@@ -178,4 +180,29 @@ export function importProfiles(state: State, raw: unknown): State {
           .profiles.map(migrate)
   const extra = imported.map((p) => ({ ...p, auto: false, id: uid(), name: p.name + ' · import' }))
   return { ...state, profiles: [...state.profiles, ...extra], active: extra[0].id }
+}
+
+// Independent cache entries never replace or mutate the active journal.
+export async function readMatchDetail(key: string): Promise<MatchDetail | undefined> {
+  const conn = await db()
+  try {
+    const row = await conn.get('journal', 'match-detail:' + key)
+    if (!row || row.expires < Date.now()) return undefined
+    const checked = detailSchema.safeParse(row.data)
+    return checked.success ? checked.data : undefined
+  } finally {
+    conn.close()
+  }
+}
+export async function writeMatchDetail(key: string, data: MatchDetail) {
+  const conn = await db()
+  try {
+    await conn.put(
+      'journal',
+      { expires: Date.now() + 30 * 86400000, data: detailSchema.parse(data) },
+      'match-detail:' + key,
+    )
+  } finally {
+    conn.close()
+  }
 }

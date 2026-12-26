@@ -33,6 +33,28 @@ export function demoState(): State {
       tilt: i > 1 ? (win ? 1 : 6) : undefined,
       tags: i % 4 ? [] : ['Bonne lane'],
     }
+    g.items = [3006, 3031, 3085, 3072, 3036, 3363]
+    g.spells = [4, 7]
+    g.runes = [8008, 9101]
+    g.roster = Array.from({ length: 10 }, (_, j) => ({
+      champion:
+        j === 3
+          ? g.champion
+          : ['Garen', 'LeeSin', 'Ahri', 'Jinx', 'Nami', 'Darius', 'Vi', 'Syndra', g.matchup!, 'Lux'][j],
+      team: j < 5 ? 100 : 200,
+      self: j === 3,
+      role: (['Top', 'Jungle', 'Mid', 'ADC', 'Support'] as const)[j % 5],
+      k: j === 3 ? g.k! : 2 + ((j + i) % 7),
+      d: j === 3 ? g.d! : 2 + (j % 5),
+      a: j === 3 ? g.a! : 5 + (j % 6),
+      cs: j % 5 === 4 ? 30 : 140 + j * 8,
+      damage: 12000 + j * 1400,
+      gold: 10000 + j * 400,
+      vision: 12 + j * 4,
+      items: j === 3 ? g.items! : [1001, 1055, 3072],
+      spells: [4, 7],
+      runes: [8008, 9101],
+    }))
     p.games.push(g)
   }
   p.samples = [

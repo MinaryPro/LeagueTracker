@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import { Line, LineChart, Tooltip, ResponsiveContainer, XAxis, YAxis, CartesianGrid } from 'recharts'
 import { baseRank, RankFields } from './Settings'
-import { useTracker, Empty, Dialog, Panel, Select, Portrait, Gear } from './ui'
+import { useTracker, Empty, Dialog, Panel, Select, Portrait, Gear, GearStrip } from './ui'
 import {
   date,
   clock,
@@ -45,6 +45,7 @@ import {
   type Stats,
 } from './stats'
 import { rankName, timeline } from './ranks'
+import { myMatchRank } from './matchScore'
 
 export function GameRows({ list }: { list: Game[] }) {
   const { open } = useTracker()
@@ -63,87 +64,123 @@ export function GameRows({ list }: { list: Game[] }) {
     )
   return (
     <div>
-      {list.map((g) => (
-        <details key={g.id} className={'game ' + g.result}>
-          <summary>
-            <Portrait name={g.champion} />
-            <div>
-              <b>{g.champion}</b>
-              <small>
-                {g.role} · {date(g.ts)}
-              </small>
-            </div>
-            <div>
-              <strong>{results[g.result]}</strong>
-              <small>{duration(g.duration)}</small>
-            </div>
-            <div>
-              <b>{kdaText(g)}</b>
-              <small>{fmt(csMin(g))} CS/min</small>
-            </div>
-            <div>
+      {list.map((g) => {
+        const score = myMatchRank(g)
+        return (
+          <details key={g.id} className={'game ' + g.result}>
+            <summary>
+              <Portrait name={g.champion} />
+              <div>
+                <b>{g.champion}</b>
+                <small>
+                  {g.role} · {date(g.ts)}
+                </small>
+              </div>
+              <div>
+                <strong>{results[g.result]}</strong>
+                <small>{duration(g.duration)}</small>
+              </div>
+              <div>
+                <b>{kdaText(g)}</b>
+                <small>{fmt(csMin(g))} CS/min</small>
+                <GearStrip g={g} compact />
+              </div>
+              <div>
+                <b>
+                  {g.estimated ? '≈ ' : ''}
+                  {signed(g.lp)} LP
+                </b>
+                <small>{g.reviewed ? (g.note != null ? g.note + '/10' : 'Suivi') : 'À débriefer'}</small>
+                {score && (
+                  <span className="matchRankChip" title="Score Minary, non officiel">
+                    #{score.rank} · {score.score.toFixed(1)}
+                    {score.award ? ' · ' + score.award : ''}
+                  </span>
+                )}
+              </div>
+              <ChevronDown />
+            </summary>
+            <div className="stack gameDetail">
+              <div className="row wrap">
+                <span>
+                  {date(g.ts)} {clock(g.ts)}
+                </span>
+                <span>{queues[g.queue]}</span>
+                <span>{g.matchId || 'Manuel'}</span>
+                <span>
+                  LP ·{' '}
+                  {g.lp == null
+                    ? 'inconnus'
+                    : g.result === 'remake'
+                      ? 'remake'
+                      : g.estimated
+                        ? 'estimés'
+                        : 'manuels'}
+                </span>
+              </div>
               <b>
-                {g.estimated ? '≈ ' : ''}
-                {signed(g.lp)} LP
+                {g.champion} {g.champion2 && ' + ' + g.champion2} vs {g.matchup || '—'}{' '}
+                {g.matchup2 && ' + ' + g.matchup2}
               </b>
-              <small>{g.reviewed ? (g.note != null ? g.note + '/10' : 'Suivi') : 'À débriefer'}</small>
-            </div>
-            <ChevronDown />
-          </summary>
-          <div className="stack gameDetail">
-            <div className="row wrap">
-              <span>
-                {date(g.ts)} {clock(g.ts)}
-              </span>
-              <span>{queues[g.queue]}</span>
-              <span>{g.matchId || 'Manuel'}</span>
-              <span>
-                LP ·{' '}
-                {g.lp == null
-                  ? 'inconnus'
-                  : g.result === 'remake'
-                    ? 'remake'
-                    : g.estimated
-                      ? 'estimés'
-                      : 'manuels'}
-              </span>
-            </div>
-            <b>
-              {g.champion} {g.champion2 && ' + ' + g.champion2} vs {g.matchup || '—'}{' '}
-              {g.matchup2 && ' + ' + g.matchup2}
-            </b>
-            <div className="row wrap">
-              <span>Équipe · {[g.tk, g.td, g.ta].map((v) => v ?? '–').join(' / ')}</span>
-              <span>KP · {pct(kp(g))}</span>
-              <span>Vision · {g.vision ?? '—'}</span>
-              <span>{g.cs ?? '—'} CS</span>
-              <span>Dégâts · {fmt(g.dmg)} k</span>
-              <span>Or · {fmt(g.gold)}</span>
-            </div>
-            <Gear g={g} />
-            <div>
-              Tilt · {g.tilt ?? '—'}/10　Note · {g.note ?? '—'}/10　Place · {g.placement ?? '—'}/10
-            </div>
-            {g.tags.length > 0 && <b>{g.tags.join(' · ')}</b>}
-            {g.draft && <p>Draft · {g.draft}</p>}
-            {g.comment && <p>{g.comment}</p>}
-            <div className="row wrap">
-              {g.screenshot && (
-                <button onClick={() => open({ type: 'image', src: g.screenshot! })}>Capture</button>
+              <div className="row wrap">
+                <span>Équipe · {[g.tk, g.td, g.ta].map((v) => v ?? '–').join(' / ')}</span>
+                <span>KP · {pct(kp(g))}</span>
+                <span>Vision · {g.vision ?? '—'}</span>
+                <span>{g.cs ?? '—'} CS</span>
+                <span>Dégâts · {fmt(g.dmg)} k</span>
+                <span>Or · {fmt(g.gold)}</span>
+              </div>
+              <Gear g={g} />
+              {g.roster && (
+                <div className="row wrap matchLineups">
+                  {[...new Set(g.roster.map((x) => x.team))].map((team) => (
+                    <div key={team} className="row">
+                      <small>
+                        {g.roster?.find((x) => x.self)?.team === team ? 'Alliés' : 'Adversaires'}
+                      </small>
+                      {g
+                        .roster!.filter((x) => x.team === team)
+                        .map((x, i) => (
+                          <span title={x.champion} key={i}>
+                            <Portrait name={x.champion} />
+                          </span>
+                        ))}
+                    </div>
+                  ))}
+                </div>
               )}
-              <button onClick={() => open({ type: 'game', game: g })}>Modifier</button>
-              {!g.reviewed && (
-                <button
-                  className="primary"
-                  onClick={() => open({ type: 'game', game: g, express: true })}
-                >
-                  Débrief express
-                </button>
+
+              <div>
+                Note · {g.note ?? '—'}/10　Place · {g.placement ?? '—'}/10
+              </div>
+              {g.tags.length > 0 && (
+                <b>{g.tags.filter((t) => t.toLowerCase() !== 'tilt').join(' · ')}</b>
               )}
+              {g.draft && <p>Draft · {g.draft}</p>}
+              {g.comment && <p>{g.comment}</p>}
+              <div className="row wrap">
+                {g.screenshot && (
+                  <button onClick={() => open({ type: 'image', src: g.screenshot! })}>Capture</button>
+                )}
+                {(g.matchId || g.roster) && (
+                  <button className="primary" onClick={() => open({ type: 'match', game: g })}>
+                    Fiche du match
+                  </button>
+                )}
+                <button onClick={() => open({ type: 'game', game: g })}>Modifier</button>
+                {!g.reviewed && (
+                  <button
+                    className="primary"
+                    onClick={() => open({ type: 'game', game: g, express: true })}
+                  >
+                    Débrief express
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        </details>
-      ))}
+          </details>
+        )
+      })}
     </div>
   )
 }
@@ -391,7 +428,7 @@ export function Analysis() {
             >
               <p>
                 {pct(s.wr)} de victoires · KDA {fmt(s.kda, 2)} · {fmt(s.cs)} CS/min · KP {pct(s.kp)} ·
-                KDA équipe {fmt(s.teamKda, 2)} · Tilt {fmt(s.tilt)} · {signed(s.lp)} LP connus
+                KDA équipe {fmt(s.teamKda, 2)} · {signed(s.lp)} LP connus
               </p>
               <GameRows list={list} />
             </Panel>
@@ -423,7 +460,7 @@ export function Analysis() {
 }
 export function GoalList({ compact = false }: { compact?: boolean }) {
   const { all, p, open, update } = useTracker()
-  const list = p.goals.filter((x) => x.queue === p.queue),
+  const list = p.goals.filter((x) => x.queue === p.queue && x.metric !== 'Tilt max'),
     s = stats(all),
     { rank } = timeline(p, p.queue)
   if (!list.length)
@@ -487,8 +524,8 @@ export function Goals() {
     >
       <GoalList />
       <p>
-        Un objectif par mesure et par file. Une nouvelle cible remplace la précédente. Le tilt correspond
-        au maximum enregistré et les LP à ceux de la division actuelle.
+        Un objectif par mesure et par file. Une nouvelle cible remplace la précédente. Les LP sont ceux
+        de la division actuelle.
       </p>
     </Panel>
   )
@@ -523,7 +560,9 @@ export function GoalDialog() {
           Mesure
           <Select
             label="Mesure"
-            options={goals.filter((g) => isRanked(p.queue) || !['LP', 'Rang'].includes(g))}
+            options={goals.filter(
+              (g) => g !== 'Tilt max' && (isRanked(p.queue) || !['LP', 'Rang'].includes(g)),
+            )}
             value={metric}
             onChange={(v) => set(v as Goal['metric'])}
           />
@@ -536,9 +575,9 @@ export function GoalDialog() {
             <input
               required
               type="number"
-              step={['LP', 'Parties', 'Tilt max'].includes(metric) ? 1 : 'any'}
+              step={['LP', 'Parties'].includes(metric) ? 1 : 'any'}
               min="0"
-              max={metric === 'Winrate' ? 100 : metric === 'Tilt max' ? 10 : undefined}
+              max={metric === 'Winrate' ? 100 : undefined}
               value={target}
               onChange={(e) => value(e.target.value)}
             />

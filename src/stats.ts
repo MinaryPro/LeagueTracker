@@ -113,15 +113,6 @@ export function patterns(games: Game[]) {
     }
   }
   return {
-    Tilt: groups(games, (g) =>
-      g.tilt == null
-        ? undefined
-        : g.tilt < 4
-          ? 'Calme · 0 à 3'
-          : g.tilt < 7
-            ? 'Tendu · 4 à 6'
-            : 'Tilt élevé · 7 à 10',
-    ),
     'Note personnelle': groups(games, (g) =>
       g.note == null ? undefined : g.note < 5 ? '0 à 4' : g.note < 8 ? '5 à 7' : '8 à 10',
     ),
@@ -130,7 +121,7 @@ export function patterns(games: Game[]) {
     'Temps en session': groups(games, (g) => time.get(g)),
     Jour: groups(games, (g) => new Date(g.ts).toLocaleDateString('fr-FR', { weekday: 'long' })),
     'Heure de début': groups(games, (g) => new Date(g.ts).getHours() + ' h'),
-    Tags: [...new Set(games.flatMap((g) => g.tags))]
+    Tags: [...new Set(games.flatMap((g) => g.tags.filter((t) => t.toLowerCase() !== 'tilt')))]
       .map((label) => ({ label, ...stats(games.filter((g) => g.tags.includes(label))) }))
       .filter((s) => s.n),
   }
@@ -186,7 +177,7 @@ export function advice(games: Game[]) {
       pool[1].label +
       '.'
     )
-  return 'Note tes parties et ton tilt pour comparer des groupes d’au moins 10 parties. Les écarts observés ne prouvent pas de lien de cause à effet.'
+  return 'Note tes parties pour comparer des groupes d’au moins 10 parties. Les écarts observés ne prouvent pas de lien de cause à effet.'
 }
 export function progress(goal: Goal, s: Stats, rank: Rank | undefined, games: Game[]) {
   const maxTilt = games.filter((g) => g.result !== 'remake' && g.tilt != null).map((g) => g.tilt!)

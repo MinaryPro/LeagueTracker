@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import {
   gameSchema,
+  detailSchema,
+  type MatchDetail,
+  type MatchPlayer,
   queueSchema,
   regionSchema,
   regions,
@@ -37,6 +40,7 @@ const n = z.number(),
 const participant = z
   .object({
     puuid: s,
+    participantId: n.optional(),
     championName: s,
     teamId: n,
     teamPosition: s.optional(),
@@ -75,6 +79,123 @@ const positions: Record<string, Game['role']> = {
   MIDDLE: 'Mid',
   BOTTOM: 'ADC',
   UTILITY: 'Support',
+}
+function gear(p: z.infer<typeof participant>) {
+  return {
+    items: Array.from({ length: 7 }, (_, i) => p['item' + i]).filter(
+      (v): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0,
+    ),
+    spells: [p.summoner1Id, p.summoner2Id].filter((v): v is number => typeof v === 'number' && v > 0),
+    runes: p.perks
+      ? [
+          ...p.perks.styles.flatMap((st) => st.selections.map((x) => x.perk)),
+          ...Object.values(p.perks.statPerks ?? {}),
+        ]
+      : [],
+  }
+}
+function roster(participants: z.infer<typeof participant>[], puuid: string): MatchPlayer[] {
+  return participants.map((p) => ({
+    champion: p.championName,
+    team: p.teamId,
+    self: p.puuid === puuid,
+    role: positions[p.teamPosition ?? ''] ?? 'Inconnu',
+    k: p.kills,
+    d: p.deaths,
+    a: p.assists,
+    cs: p.totalMinionsKilled == null ? undefined : p.totalMinionsKilled + (p.neutralMinionsKilled ?? 0),
+    vision: p.visionScore,
+    damage: p.totalDamageDealtToChampions,
+    gold: p.goldEarned,
+    ...gear(p),
+  }))
+}
+export const detailRequestSchema = requestSchema
+  .pick({ name: true, tag: true, region: true })
+  .extend({
+    matchId: z.string().regex(/^[A-Z0-9]{2,6}_\d{1,20}$/),
+    timeline: z.boolean().default(false),
+  })
+  .strict()
+export function normalizeTimeline(
+  raw: unknown,
+  participants: z.infer<typeof participant>[],
+  puuid: string,
+) {
+  const stat = z.object({ totalGold: n, minionsKilled: n.optional(), jungleMinionsKilled: n.optional() })
+  const frames = z
+    .object({
+      info: z.object({
+        frames: z
+          .array(
+            z.object({
+              timestamp: n,
+              participantFrames: z.record(s, stat),
+              events: z
+                .array(
+                  z.object({
+                    timestamp: n,
+                    type: s,
+                    participantId: n.optional(),
+                    killerId: n.optional(),
+                    victimId: n.optional(),
+                    itemId: n.optional(),
+                    monsterType: s.optional(),
+                    buildingType: s.optional(),
+                  }),
+                )
+                .default([]),
+            }),
+          )
+          .max(240),
+      }),
+    })
+    .parse(raw).info.frames
+  const me = participants.find((p) => p.puuid === puuid)
+  if (!me?.participantId) throw Error('participant')
+  const enemy =
+    me.teamPosition && me.teamPosition !== ''
+      ? participants.find((p) => p.teamId !== me.teamId && p.teamPosition === me.teamPosition)
+      : undefined
+  const cs = (x?: z.infer<typeof stat>) =>
+    x?.minionsKilled == null ? undefined : x.minionsKilled + (x.jungleMinionsKilled ?? 0)
+  return {
+    frames: frames.map((f) => ({
+      minute: Math.floor(f.timestamp / 60000),
+      allyGold: participants
+        .filter((p) => p.teamId === me.teamId)
+        .reduce((a, p) => a + (f.participantFrames[String(p.participantId)]?.totalGold ?? 0), 0),
+      enemyGold: participants
+        .filter((p) => p.teamId !== me.teamId)
+        .reduce((a, p) => a + (f.participantFrames[String(p.participantId)]?.totalGold ?? 0), 0),
+      cs: cs(f.participantFrames[String(me.participantId)]),
+      opponentCs: cs(f.participantFrames[String(enemy?.participantId)]),
+    })),
+    events: frames
+      .flatMap((f) => f.events)
+      .filter(
+        (e) =>
+          (e.type === 'ITEM_PURCHASED' && e.participantId === me.participantId) ||
+          (e.type === 'CHAMPION_KILL' &&
+            (e.killerId === me.participantId || e.victimId === me.participantId)) ||
+          e.type === 'ELITE_MONSTER_KILL' ||
+          e.type === 'BUILDING_KILL',
+      )
+      .slice(0, 500)
+      .map((e) => ({
+        minute: Math.floor(e.timestamp / 60000),
+        type: e.type,
+        item: e.itemId,
+        label:
+          e.type === 'ITEM_PURCHASED'
+            ? 'Achat'
+            : e.type === 'CHAMPION_KILL'
+              ? e.killerId === me.participantId
+                ? 'Élimination'
+                : 'Mort'
+              : (e.monsterType ?? e.buildingType ?? 'Objectif'),
+      })),
+  }
 }
 export function normalize(raw: unknown, puuid: string): Game {
   const {
@@ -117,14 +238,8 @@ export function normalize(raw: unknown, puuid: string): Game {
     gold: me.goldEarned,
     cs:
       me.totalMinionsKilled == null ? undefined : me.totalMinionsKilled + (me.neutralMinionsKilled ?? 0),
-    items: Array.from({ length: 7 }, (_, i) => me['item' + i]).filter(Boolean),
-    spells: [me.summoner1Id, me.summoner2Id].filter(Boolean),
-    runes: me.perks
-      ? [
-          ...me.perks.styles.flatMap((st) => st.selections.map((p) => p.perk)),
-          ...Object.values(me.perks.statPerks ?? {}),
-        ]
-      : [],
+    roster: roster(participants, puuid),
+    ...gear(me),
   })
 }
 export class ApiError extends Error {
@@ -174,7 +289,7 @@ export function riotClient(key: string, call = fetch) {
     }
     return value
   }
-  return async ({
+  const sync = async ({
     name,
     tag,
     region,
@@ -248,4 +363,39 @@ export function riotClient(key: string, call = fetch) {
     }
     return data
   }
+  async function detail({
+    name,
+    tag,
+    region,
+    matchId,
+    timeline,
+  }: z.infer<typeof detailRequestSchema>): Promise<MatchDetail> {
+    const host = regions[region]
+    if (!matchId.startsWith(region + '_')) throw new ApiError(400, 'Partie incompatible avec la région.')
+    const { puuid } = z
+      .object({ puuid: s.regex(/^[\w-]+$/) })
+      .parse(
+        await get(
+          host === 'sea' ? 'asia' : host,
+          '/riot/account/v1/accounts/by-riot-id/' +
+            encodeURIComponent(name) +
+            '/' +
+            encodeURIComponent(tag),
+          600000,
+        ),
+      )
+    const raw = match.parse(await get(host, '/lol/match/v5/matches/' + matchId, 3600000))
+    if (raw.metadata.matchId !== matchId || !raw.info.participants.some((p) => p.puuid === puuid))
+      throw new ApiError(404, 'Cette partie ne correspond pas au compte Riot.')
+    const players = roster(raw.info.participants, puuid)
+    const result = timeline
+      ? normalizeTimeline(
+          await get(host, '/lol/match/v5/matches/' + matchId + '/timeline', 3600000),
+          raw.info.participants,
+          puuid,
+        )
+      : undefined
+    return detailSchema.parse({ roster: players, timeline: result })
+  }
+  return Object.assign(sync, { detail })
 }

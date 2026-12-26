@@ -126,3 +126,53 @@ test('serveur authentifié, routes et données strictement limitées', async () 
     server.close()
   }
 })
+
+test('fiche de match et chronologie : propriété vérifiée, stats minimisées, cache', async () => {
+  const rosterRaw = {
+    ...raw,
+    info: {
+      ...raw.info,
+      participants: raw.info.participants.map((p, i) => ({
+        ...p,
+        participantId: i + 1,
+        riotIdGameName: 'SensitiveName',
+      })),
+    },
+  }
+  const urls: string[] = []
+  const client = riotClient('secret', async (url) => {
+    const path = String(url)
+    urls.push(path)
+    if (path.includes('accounts/')) return Response.json({ puuid: 'player' })
+    if (path.endsWith('/timeline'))
+      return Response.json({
+        info: {
+          frames: [
+            {
+              timestamp: 60000,
+              participantFrames: {
+                '1': { totalGold: 500, minionsKilled: 3 },
+                '2': { totalGold: 400 },
+                '3': { totalGold: 300 },
+                '4': { totalGold: 200, minionsKilled: 2 },
+              },
+              events: [{ timestamp: 60000, type: 'ITEM_PURCHASED', participantId: 1, itemId: 1001 }],
+            },
+          ],
+        },
+      })
+    return Response.json(rosterRaw)
+  })
+  const req = { name: 'Test A', tag: 'EUW', region: 'EUW1' as const, matchId: 'EUW1_12', timeline: true }
+  const d = await client.detail(req)
+  assert.equal(d.roster.length, 4)
+  assert.equal(d.roster.filter((p) => p.self).length, 1)
+  assert.equal(d.timeline?.frames[0].allyGold, 900)
+  assert.equal(d.timeline?.frames[0].enemyGold, 500)
+  assert.equal(d.timeline?.events[0].item, 1001)
+  assert.ok(!JSON.stringify(d).includes('SensitiveName'))
+  assert.ok(!JSON.stringify(d).includes('puuid'))
+  await client.detail(req)
+  assert.equal(urls.length, 3)
+  await assert.rejects(client.detail({ ...req, matchId: 'NA1_12' }), /région/)
+})

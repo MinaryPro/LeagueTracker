@@ -77,3 +77,6 @@ npm run test:e2e
 Playwright démarre son serveur sur le port 4189, utilise Chromium système s’il est disponible ou accepte `CHROMIUM_PATH`. Les tests emploient des réponses Riot simulées. Le test OCR utilise une image synthétique générée dans le navigateur. Aucune clé réelle n’est requise.
 
 Minary Tracker isn’t endorsed by Riot Games and doesn’t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing League of Legends. League of Legends and Riot Games are trademarks or registered trademarks of Riot Games, Inc.
+
+### Centre de match (nouvelle version)
+Les nouvelles synchronisations conservent les compositions et statistiques anonymisées des joueurs (champions et rôles, sans Riot ID des tiers). Les anciens matchs peuvent être enrichis en ouvrant leur fiche avec le code actif. La chronologie est demandée uniquement à la demande ; un cache local indépendant du journal conserve les fiches pendant 30 jours. Score Minary, MVP/ACE calculés localement, sans score d'un service tiers. Le tilt n'est plus affiché ni utilisé dans les alertes et objectifs ; les champs historiques sont préservés pour compatibilité des sauvegardes. Aucun LP historique n'est inventé.

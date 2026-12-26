@@ -67,7 +67,6 @@ var defaultTags = [
   "Mauvaise macro",
   "Bon teamfight",
   "Mauvais focus",
-  "Tilt",
   "Fatigue",
   "Bonne vision",
   "Erreur de draft",
@@ -94,6 +93,28 @@ var sampleSchema = rankSchema.extend({
   delta: opt
 });
 var img = str.regex(/^data:image\/(?:png|webp|jpeg|jpg|gif);base64,[A-Za-z0-9+/=\s]+$/i).optional();
+var playerSchema = z.object({
+  champion: str.max(80),
+  team: nat,
+  self: z.boolean(),
+  role: z.enum(roles),
+  k: nat,
+  d: nat,
+  a: nat,
+  cs: count,
+  vision: count,
+  damage: count,
+  gold: count,
+  items: z.array(nat).max(7),
+  spells: z.array(nat).max(2),
+  runes: z.array(nat).max(12)
+});
+var rosterSchema = z.array(playerSchema).min(1).max(20);
+var timelineSchema = z.object({
+  frames: z.array(z.object({ minute: nat, allyGold: nat, enemyGold: nat, cs: count, opponentCs: count })).max(240),
+  events: z.array(z.object({ minute: nat, type: str.max(40), item: count, label: str.max(100) })).max(500)
+});
+var detailSchema = z.object({ roster: rosterSchema, timeline: timelineSchema.optional() });
 var gameSchema = z.object({
   id: str,
   ts: timestamp,
@@ -117,6 +138,7 @@ var gameSchema = z.object({
   vision: count,
   dmg: opt,
   gold: count,
+  roster: rosterSchema.optional(),
   items: z.array(nat).optional(),
   spells: z.array(nat).optional(),
   runes: z.array(nat).optional(),
@@ -181,6 +203,7 @@ var n = z2.number();
 var s = z2.string();
 var participant = z2.object({
   puuid: s,
+  participantId: n.optional(),
   championName: s,
   teamId: n,
   teamPosition: s.optional(),
@@ -217,6 +240,84 @@ var positions = {
   BOTTOM: "ADC",
   UTILITY: "Support"
 };
+function gear(p) {
+  return {
+    items: Array.from({ length: 7 }, (_, i) => p["item" + i]).filter(
+      (v) => typeof v === "number" && Number.isInteger(v) && v > 0
+    ),
+    spells: [p.summoner1Id, p.summoner2Id].filter((v) => typeof v === "number" && v > 0),
+    runes: p.perks ? [
+      ...p.perks.styles.flatMap((st) => st.selections.map((x) => x.perk)),
+      ...Object.values(p.perks.statPerks ?? {})
+    ] : []
+  };
+}
+function roster(participants, puuid) {
+  return participants.map((p) => ({
+    champion: p.championName,
+    team: p.teamId,
+    self: p.puuid === puuid,
+    role: positions[p.teamPosition ?? ""] ?? "Inconnu",
+    k: p.kills,
+    d: p.deaths,
+    a: p.assists,
+    cs: p.totalMinionsKilled == null ? void 0 : p.totalMinionsKilled + (p.neutralMinionsKilled ?? 0),
+    vision: p.visionScore,
+    damage: p.totalDamageDealtToChampions,
+    gold: p.goldEarned,
+    ...gear(p)
+  }));
+}
+var detailRequestSchema = requestSchema.pick({ name: true, tag: true, region: true }).extend({
+  matchId: z2.string().regex(/^[A-Z0-9]{2,6}_\d{1,20}$/),
+  timeline: z2.boolean().default(false)
+}).strict();
+function normalizeTimeline(raw, participants, puuid) {
+  const stat = z2.object({ totalGold: n, minionsKilled: n.optional(), jungleMinionsKilled: n.optional() });
+  const frames = z2.object({
+    info: z2.object({
+      frames: z2.array(
+        z2.object({
+          timestamp: n,
+          participantFrames: z2.record(s, stat),
+          events: z2.array(
+            z2.object({
+              timestamp: n,
+              type: s,
+              participantId: n.optional(),
+              killerId: n.optional(),
+              victimId: n.optional(),
+              itemId: n.optional(),
+              monsterType: s.optional(),
+              buildingType: s.optional()
+            })
+          ).default([])
+        })
+      ).max(240)
+    })
+  }).parse(raw).info.frames;
+  const me = participants.find((p) => p.puuid === puuid);
+  if (!me?.participantId) throw Error("participant");
+  const enemy = me.teamPosition && me.teamPosition !== "" ? participants.find((p) => p.teamId !== me.teamId && p.teamPosition === me.teamPosition) : void 0;
+  const cs = (x) => x?.minionsKilled == null ? void 0 : x.minionsKilled + (x.jungleMinionsKilled ?? 0);
+  return {
+    frames: frames.map((f) => ({
+      minute: Math.floor(f.timestamp / 6e4),
+      allyGold: participants.filter((p) => p.teamId === me.teamId).reduce((a, p) => a + (f.participantFrames[String(p.participantId)]?.totalGold ?? 0), 0),
+      enemyGold: participants.filter((p) => p.teamId !== me.teamId).reduce((a, p) => a + (f.participantFrames[String(p.participantId)]?.totalGold ?? 0), 0),
+      cs: cs(f.participantFrames[String(me.participantId)]),
+      opponentCs: cs(f.participantFrames[String(enemy?.participantId)])
+    })),
+    events: frames.flatMap((f) => f.events).filter(
+      (e) => e.type === "ITEM_PURCHASED" && e.participantId === me.participantId || e.type === "CHAMPION_KILL" && (e.killerId === me.participantId || e.victimId === me.participantId) || e.type === "ELITE_MONSTER_KILL" || e.type === "BUILDING_KILL"
+    ).slice(0, 500).map((e) => ({
+      minute: Math.floor(e.timestamp / 6e4),
+      type: e.type,
+      item: e.itemId,
+      label: e.type === "ITEM_PURCHASED" ? "Achat" : e.type === "CHAMPION_KILL" ? e.killerId === me.participantId ? "\xC9limination" : "Mort" : e.monsterType ?? e.buildingType ?? "Objectif"
+    }))
+  };
+}
 function normalize(raw, puuid) {
   const {
     metadata: { matchId },
@@ -252,12 +353,8 @@ function normalize(raw, puuid) {
     dmg: me.totalDamageDealtToChampions == null ? void 0 : me.totalDamageDealtToChampions / 1e3,
     gold: me.goldEarned,
     cs: me.totalMinionsKilled == null ? void 0 : me.totalMinionsKilled + (me.neutralMinionsKilled ?? 0),
-    items: Array.from({ length: 7 }, (_, i) => me["item" + i]).filter(Boolean),
-    spells: [me.summoner1Id, me.summoner2Id].filter(Boolean),
-    runes: me.perks ? [
-      ...me.perks.styles.flatMap((st) => st.selections.map((p) => p.perk)),
-      ...Object.values(me.perks.statPerks ?? {})
-    ] : []
+    roster: roster(participants, puuid),
+    ...gear(me)
   });
 }
 var ApiError = class extends Error {
@@ -306,7 +403,7 @@ function riotClient(key, call = fetch) {
     }
     return value;
   }
-  return async ({
+  const sync = async ({
     name,
     tag,
     region,
@@ -365,6 +462,34 @@ function riotClient(key, call = fetch) {
     }
     return data;
   };
+  async function detail({
+    name,
+    tag,
+    region,
+    matchId,
+    timeline
+  }) {
+    const host = regions[region];
+    if (!matchId.startsWith(region + "_")) throw new ApiError(400, "Partie incompatible avec la r\xE9gion.");
+    const { puuid } = z2.object({ puuid: s.regex(/^[\w-]+$/) }).parse(
+      await get(
+        host === "sea" ? "asia" : host,
+        "/riot/account/v1/accounts/by-riot-id/" + encodeURIComponent(name) + "/" + encodeURIComponent(tag),
+        6e5
+      )
+    );
+    const raw = match.parse(await get(host, "/lol/match/v5/matches/" + matchId, 36e5));
+    if (raw.metadata.matchId !== matchId || !raw.info.participants.some((p) => p.puuid === puuid))
+      throw new ApiError(404, "Cette partie ne correspond pas au compte Riot.");
+    const players = roster(raw.info.participants, puuid);
+    const result = timeline ? normalizeTimeline(
+      await get(host, "/lol/match/v5/matches/" + matchId + "/timeline", 36e5),
+      raw.info.participants,
+      puuid
+    ) : void 0;
+    return detailSchema.parse({ roster: players, timeline: result });
+  }
+  return Object.assign(sync, { detail });
 }
 
 // server/app.ts
@@ -378,28 +503,69 @@ function api(env, call = fetch) {
   app.get("/api/status", (_req, res) => {
     res.set("Cache-Control", "no-store").json({ configured });
   });
-  app.post("/api/sync", (_req, res, next) => {
-    const started = Date.now();
-    res.on("finish", () => {
-      if (env.VERCEL === "1") console.info(JSON.stringify({
-        event: "minary_sync",
-        status: res.statusCode,
-        durationMs: Date.now() - started,
-        imported: res.locals.imported,
-        more: res.locals.more
-      }));
-    });
-    next();
-  }, express.json({ limit: "192kb" }), async (req, res) => {
+  app.post(
+    "/api/sync",
+    (_req, res, next) => {
+      const started = Date.now();
+      res.on("finish", () => {
+        if (env.VERCEL === "1")
+          console.info(
+            JSON.stringify({
+              event: "minary_sync",
+              status: res.statusCode,
+              durationMs: Date.now() - started,
+              imported: res.locals.imported,
+              more: res.locals.more
+            })
+          );
+      });
+      next();
+    },
+    express.json({ limit: "192kb" }),
+    async (req, res) => {
+      res.set("Cache-Control", "no-store");
+      const fail = (status, error) => {
+        res.status(status).json({ error });
+      };
+      if (!configured)
+        return fail(
+          503,
+          "Configure RIOT_API_KEY et SYNC_PASSWORD c\xF4t\xE9 serveur. Le mode manuel reste disponible."
+        );
+      const token = Buffer.from(req.get("Authorization") || ""), expected = Buffer.from("Bearer " + password);
+      if (expected.length !== token.length || !timingSafeEqual(expected, token))
+        return fail(401, "Code de synchronisation incorrect.");
+      if (Date.now() - windowStart > 6e4) {
+        windowStart = Date.now();
+        requests = 0;
+      }
+      if (++requests > 24) {
+        res.set("Retry-After", "60");
+        return fail(429, "Trop de demandes.");
+      }
+      const input = requestSchema.safeParse(req.body);
+      if (!input.success) return fail(400, "V\xE9rifie le nom, le tag et la r\xE9gion.");
+      if (busy) return fail(409, "Une synchronisation est d\xE9j\xE0 en cours.");
+      busy = true;
+      try {
+        const data = await sync(input.data);
+        res.locals.imported = data.games.length;
+        res.locals.more = data.more;
+        res.json(data);
+      } catch (e) {
+        if (e instanceof ApiError) {
+          if (e.retry) res.set("Retry-After", String(e.retry));
+          fail(e.status, e.message);
+        } else fail(502, "Connexion ou r\xE9ponse Riot invalide. R\xE9essaie plus tard.");
+      } finally {
+        busy = false;
+      }
+    }
+  );
+  app.post("/api/detail", express.json({ limit: "4kb" }), async (req, res) => {
     res.set("Cache-Control", "no-store");
-    const fail = (status, error) => {
-      res.status(status).json({ error });
-    };
-    if (!configured)
-      return fail(
-        503,
-        "Configure RIOT_API_KEY et SYNC_PASSWORD c\xF4t\xE9 serveur. Le mode manuel reste disponible."
-      );
+    const fail = (status, error) => res.status(status).json({ error });
+    if (!configured) return fail(503, "Serveur Riot non configur\xE9.");
     const token = Buffer.from(req.get("Authorization") || ""), expected = Buffer.from("Bearer " + password);
     if (expected.length !== token.length || !timingSafeEqual(expected, token))
       return fail(401, "Code de synchronisation incorrect.");
@@ -411,20 +577,17 @@ function api(env, call = fetch) {
       res.set("Retry-After", "60");
       return fail(429, "Trop de demandes.");
     }
-    const input = requestSchema.safeParse(req.body);
-    if (!input.success) return fail(400, "V\xE9rifie le nom, le tag et la r\xE9gion.");
-    if (busy) return fail(409, "Une synchronisation est d\xE9j\xE0 en cours.");
+    const input = detailRequestSchema.safeParse(req.body);
+    if (!input.success) return fail(400, "Compte ou partie invalide.");
+    if (busy) return fail(409, "Une requ\xEAte Riot est d\xE9j\xE0 en cours.");
     busy = true;
     try {
-      const data = await sync(input.data);
-      res.locals.imported = data.games.length;
-      res.locals.more = data.more;
-      res.json(data);
+      res.json(await sync.detail(input.data));
     } catch (e) {
       if (e instanceof ApiError) {
         if (e.retry) res.set("Retry-After", String(e.retry));
         fail(e.status, e.message);
-      } else fail(502, "Connexion ou r\xE9ponse Riot invalide. R\xE9essaie plus tard.");
+      } else fail(502, "D\xE9tails Riot indisponibles. R\xE9essaie plus tard.");
     } finally {
       busy = false;
     }
