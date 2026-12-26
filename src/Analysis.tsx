@@ -67,118 +67,129 @@ export function GameRows({ list }: { list: Game[] }) {
       {list.map((g) => {
         const score = myMatchRank(g)
         return (
-          <details key={g.id} className={'game ' + g.result}>
-            <summary>
-              <Portrait name={g.champion} />
-              <div>
-                <b>{g.champion}</b>
-                <small>
-                  {g.role} · {date(g.ts)}
-                </small>
-              </div>
-              <div>
-                <strong>{results[g.result]}</strong>
-                <small>{duration(g.duration)}</small>
-              </div>
-              <div>
-                <b>{kdaText(g)}</b>
-                <small>{fmt(csMin(g))} CS/min</small>
-                <GearStrip g={g} compact />
-              </div>
-              <div>
-                <b>
-                  {g.estimated ? '≈ ' : ''}
-                  {signed(g.lp)} LP
-                </b>
-                <small>{g.reviewed ? (g.note != null ? g.note + '/10' : 'Suivi') : 'À débriefer'}</small>
-                {score && (
-                  <span className="matchRankChip" title="Score Minary, non officiel">
-                    #{score.rank} · {score.score.toFixed(1)}
-                    {score.award ? ' · ' + score.award : ''}
-                  </span>
-                )}
-              </div>
-              <ChevronDown />
-            </summary>
-            <div className="stack gameDetail">
-              <div className="row wrap">
-                <span>
-                  {date(g.ts)} {clock(g.ts)}
-                </span>
-                <span>{queues[g.queue]}</span>
-                <span>{g.matchId || 'Manuel'}</span>
-                <span>
-                  LP ·{' '}
-                  {g.lp == null
-                    ? 'inconnus'
-                    : g.result === 'remake'
-                      ? 'remake'
-                      : g.estimated
-                        ? 'estimés'
-                        : 'manuels'}
-                </span>
-              </div>
-              <b>
-                {g.champion} {g.champion2 && ' + ' + g.champion2} vs {g.matchup || '—'}{' '}
-                {g.matchup2 && ' + ' + g.matchup2}
-              </b>
-              <div className="row wrap">
-                <span>Équipe · {[g.tk, g.td, g.ta].map((v) => v ?? '–').join(' / ')}</span>
-                <span>KP · {pct(kp(g))}</span>
-                <span>Vision · {g.vision ?? '—'}</span>
-                <span>{g.cs ?? '—'} CS</span>
-                <span>Dégâts · {fmt(g.dmg)} k</span>
-                <span>Or · {fmt(g.gold)}</span>
-              </div>
-              <Gear g={g} />
-              {g.roster && (
-                <div className="row wrap matchLineups">
-                  {[...new Set(g.roster.map((x) => x.team))].map((team) => (
-                    <div key={team} className="row">
-                      <small>
-                        {g.roster?.find((x) => x.self)?.team === team ? 'Alliés' : 'Adversaires'}
-                      </small>
-                      {g
-                        .roster!.filter((x) => x.team === team)
-                        .map((x, i) => (
-                          <span title={x.champion} key={i}>
-                            <Portrait name={x.champion} />
-                          </span>
-                        ))}
-                    </div>
-                  ))}
+          <div key={g.id} className={'gameCard ' + (g.matchId || g.roster ? 'hasMatch' : '')}>
+            <details className={'game ' + g.result}>
+              <summary>
+                <Portrait name={g.champion} />
+                <div>
+                  <b>{g.champion}</b>
+                  <small>
+                    {g.role} · {date(g.ts)}
+                  </small>
                 </div>
-              )}
+                <div>
+                  <strong>{results[g.result]}</strong>
+                  <small>{duration(g.duration)}</small>
+                </div>
+                <div>
+                  <b>{kdaText(g)}</b>
+                  <small>{fmt(csMin(g))} CS/min</small>
+                  <GearStrip g={g} compact />
+                </div>
+                <div>
+                  <b>
+                    {g.estimated ? '≈ ' : ''}
+                    {signed(g.lp)} LP
+                  </b>
+                  <small>
+                    {g.reviewed ? (g.note != null ? g.note + '/10' : 'Suivi') : 'À débriefer'}
+                  </small>
+                  {score && (
+                    <span className="matchRankChip" title="Score Minary, non officiel">
+                      #{score.rank} · {score.score.toFixed(1)}
+                      {score.award ? ' · ' + score.award : ''}
+                    </span>
+                  )}
+                </div>
+                <ChevronDown />
+              </summary>
+              <div className="stack gameDetail">
+                <div className="row wrap">
+                  <span>
+                    {date(g.ts)} {clock(g.ts)}
+                  </span>
+                  <span>{queues[g.queue]}</span>
+                  <span>{g.matchId || 'Manuel'}</span>
+                  <span>
+                    LP ·{' '}
+                    {g.lp == null
+                      ? 'inconnus'
+                      : g.result === 'remake'
+                        ? 'remake'
+                        : g.estimated
+                          ? 'estimés'
+                          : 'manuels'}
+                  </span>
+                </div>
+                <b>
+                  {g.champion} {g.champion2 && ' + ' + g.champion2} vs {g.matchup || '—'}{' '}
+                  {g.matchup2 && ' + ' + g.matchup2}
+                </b>
+                <div className="row wrap">
+                  <span>Équipe · {[g.tk, g.td, g.ta].map((v) => v ?? '–').join(' / ')}</span>
+                  <span>KP · {pct(kp(g))}</span>
+                  <span>Vision · {g.vision ?? '—'}</span>
+                  <span>{g.cs ?? '—'} CS</span>
+                  <span>Dégâts · {fmt(g.dmg)} k</span>
+                  <span>Or · {fmt(g.gold)}</span>
+                </div>
+                <Gear g={g} />
+                {g.roster && (
+                  <div className="row wrap matchLineups">
+                    {[...new Set(g.roster.map((x) => x.team))].map((team) => (
+                      <div key={team} className="row">
+                        <small>
+                          {g.roster?.find((x) => x.self)?.team === team ? 'Alliés' : 'Adversaires'}
+                        </small>
+                        {g
+                          .roster!.filter((x) => x.team === team)
+                          .map((x, i) => (
+                            <span title={x.champion} key={i}>
+                              <Portrait name={x.champion} />
+                            </span>
+                          ))}
+                      </div>
+                    ))}
+                  </div>
+                )}
 
-              <div>
-                Note · {g.note ?? '—'}/10　Place · {g.placement ?? '—'}/10
+                <div>
+                  Note · {g.note ?? '—'}/10　Place · {g.placement ?? '—'}/10
+                </div>
+                {g.tags.length > 0 && (
+                  <b>{g.tags.filter((t) => t.toLowerCase() !== 'tilt').join(' · ')}</b>
+                )}
+                {g.draft && <p>Draft · {g.draft}</p>}
+                {g.comment && <p>{g.comment}</p>}
+                <div className="row wrap">
+                  {g.screenshot && (
+                    <button onClick={() => open({ type: 'image', src: g.screenshot! })}>Capture</button>
+                  )}
+                  <button onClick={() => open({ type: 'game', game: g })}>Modifier</button>
+                  {!g.reviewed && (
+                    <button
+                      className="primary"
+                      onClick={() => open({ type: 'game', game: g, express: true })}
+                    >
+                      Débrief express
+                    </button>
+                  )}
+                </div>
               </div>
-              {g.tags.length > 0 && (
-                <b>{g.tags.filter((t) => t.toLowerCase() !== 'tilt').join(' · ')}</b>
-              )}
-              {g.draft && <p>Draft · {g.draft}</p>}
-              {g.comment && <p>{g.comment}</p>}
-              <div className="row wrap">
-                {g.screenshot && (
-                  <button onClick={() => open({ type: 'image', src: g.screenshot! })}>Capture</button>
-                )}
-                {(g.matchId || g.roster) && (
-                  <button className="primary" onClick={() => open({ type: 'match', game: g })}>
-                    Fiche du match
-                  </button>
-                )}
-                <button onClick={() => open({ type: 'game', game: g })}>Modifier</button>
-                {!g.reviewed && (
-                  <button
-                    className="primary"
-                    onClick={() => open({ type: 'game', game: g, express: true })}
-                  >
-                    Débrief express
-                  </button>
-                )}
-              </div>
-            </div>
-          </details>
+            </details>
+            {(g.matchId || g.roster) && (
+              <button
+                type="button"
+                className="gameMatchButton"
+                aria-label="Fiche du match"
+                title="Fiche du match"
+                onClick={() => open({ type: 'match', game: g })}
+              >
+                <Users aria-hidden="true" />
+                <span>Match</span>
+              </button>
+            )}
+          </div>
         )
       })}
     </div>

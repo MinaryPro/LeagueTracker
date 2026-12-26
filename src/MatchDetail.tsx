@@ -22,7 +22,6 @@ function Players({ data, g }: { data: MatchDetail; g: Game }) {
       : data.roster.find((p) => p.team !== own.team)?.team
     : undefined
   const ranked = winning == null || g.result === 'remake' ? [] : rankPlayers(data.roster, winning)
-  const [sort, setSort] = useState(false)
   const opponent =
     own?.role === 'Inconnu'
       ? undefined
@@ -30,7 +29,10 @@ function Players({ data, g }: { data: MatchDetail; g: Game }) {
   const row = (p: MatchPlayer, i: number) => {
     const rating = ranked.find((r) => r.player === p)
     return (
-      <tr key={i} className={p.self ? 'myPlayer' : ''}>
+      <tr
+        key={i}
+        className={(p.team === own?.team ? 'allyPlayer' : 'enemyPlayer') + (p.self ? ' myPlayer' : '')}
+      >
         <td>
           {rating ? (
             <>
@@ -52,6 +54,9 @@ function Players({ data, g }: { data: MatchDetail; g: Game }) {
               <small>
                 {p.self ? 'Moi · ' : ''}
                 {p.role}
+                <span className={'teamLabel ' + (p.team === own?.team ? 'ally' : 'enemy')}>
+                  {p.team === own?.team ? 'Allié' : 'Adversaire'}
+                </span>
               </small>
             </span>
           </div>
@@ -87,25 +92,14 @@ function Players({ data, g }: { data: MatchDetail; g: Game }) {
   )
   return (
     <div className="stack">
-      <div className="row spread wrap">
-        <h3>Classement des joueurs</h3>
-        <button onClick={() => setSort(!sort)}>{sort ? 'Voir par équipe' : 'Trier par score'}</button>
+      <div className="row spread wrap matchRankingHeading">
+        <h3>Classement des {data.roster.length} joueurs</h3>
+        <div className="row wrap teamLegend">
+          <span className="teamLabel ally">Mon équipe</span>
+          <span className="teamLabel enemy">Équipe adverse</span>
+        </div>
       </div>
-      {sort && ranked.length
-        ? table(ranked.map((r) => r.player))
-        : [...new Set(data.roster.map((p) => p.team))].map((team) => (
-            <section className={'teamBlock ' + (team === winning ? 'winning' : '')} key={team}>
-              <h3>
-                {team === own?.team ? 'Mon équipe' : 'Équipe adverse'}{' '}
-                {g.result !== 'remake' && winning != null
-                  ? team === winning
-                    ? '· Victoire'
-                    : '· Défaite'
-                  : ''}
-              </h3>
-              {table(data.roster.filter((p) => p.team === team))}
-            </section>
-          ))}
+      {table(ranked.length ? ranked.map((r) => r.player) : data.roster)}
       <details className="scoreExplain">
         <summary>Comment est calculé le score Minary ?</summary>
         <p>

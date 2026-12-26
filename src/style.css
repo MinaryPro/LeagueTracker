@@ -1778,3 +1778,123 @@ dialog details > * + * {
 .matchLineups .row {
   gap: 4px;
 }
+
+/* Un accès direct par partie, séparé du contrôle d'ouverture du journal. */
+.gameCard {
+  position: relative;
+}
+.gameCard + .gameCard {
+  border-top: 1px solid #253247;
+}
+.gameCard.hasMatch > .game > summary {
+  padding-right: 80px;
+}
+.gameMatchButton {
+  position: absolute;
+  right: 3px;
+  top: 8px;
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 9px;
+  border-radius: 10px;
+  font-size: 11px;
+  color: var(--mint);
+  background: #162d36;
+  border: 1px solid #31545b;
+}
+.gameMatchButton:hover {
+  background: #23434a;
+}
+.gameMatchButton:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+.gameMatchButton svg {
+  width: 16px;
+  height: 16px;
+}
+.matchTable tr.allyPlayer td:first-child {
+  border-left: 3px solid #51cdb5;
+}
+.matchTable tr.enemyPlayer td:first-child {
+  border-left: 3px solid #e37e99;
+}
+.matchTable tr.allyPlayer {
+  background: rgba(64, 211, 183, 0.045);
+}
+.matchTable tr.enemyPlayer {
+  background: rgba(227, 126, 153, 0.045);
+}
+.matchTable tr.myPlayer {
+  background: #254b55;
+}
+.teamLabel {
+  display: inline-flex;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.matchTable .teamLabel {
+  display: table;
+  margin-top: 3px;
+}
+.teamLabel.ally {
+  color: #81e7d2;
+  background: #163b3b;
+}
+.teamLabel.enemy {
+  color: #ffa7ba;
+  background: #3d293c;
+}
+.teamLegend {
+  gap: 6px;
+}
+.matchRankingHeading {
+  margin-bottom: 2px;
+}
+@media (max-width: 820px) {
+  .gameCard.hasMatch > .game > summary {
+    padding-right: 49px;
+  }
+  .gameMatchButton {
+    width: 44px;
+    padding: 0;
+  }
+  .gameMatchButton span {
+    display: none;
+  }
+}
+@media (min-width: 821px) and (max-width: 1250px) {
+  .columns .gameCard.hasMatch > .game > summary {
+    padding-right: 49px;
+  }
+  .columns .gameMatchButton {
+    width: 44px;
+    padding: 0;
+  }
+  .columns .gameMatchButton span {
+    display: none;
+  }
+}
+@media (max-width: 620px) {
+  .gameCard.hasMatch > .game > summary {
+    gap: 5px;
+    grid-template-columns: 29px minmax(0, 1.15fr) minmax(0, 0.82fr) minmax(0, 1fr) 12px;
+  }
+  .gameCard.hasMatch > .game > summary b {
+    overflow-wrap: anywhere;
+  }
+  .gameCard.hasMatch > .game > summary .portrait {
+    width: 29px;
+    height: 29px;
+  }
+  .gameMatchButton {
+    top: 5px;
+  }
+}
