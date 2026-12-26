@@ -123,6 +123,39 @@ test('démonstration temporaire, navigation et menus sans débordement à 375 et
   await page.reload()
   await expect(page.locator('.game')).toHaveCount(0)
 })
+test('menus et formulaire : contrôles arrondis, date lisible et aucun débordement mobile', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await add(page)
+  const dialog = page.locator('dialog')
+  const select = dialog.getByLabel('File de partie')
+  const date = dialog.locator('input[type=datetime-local]')
+  const box = async (locator: typeof select) =>
+    locator.evaluate((el) => {
+      const rect = el.getBoundingClientRect(),
+        style = getComputedStyle(el)
+      return {
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+        bottom: rect.bottom,
+        radius: parseFloat(style.borderTopLeftRadius),
+      }
+    })
+  const selectBox = await box(select),
+    dateBox = await box(date)
+  expect(selectBox.radius).toBeGreaterThanOrEqual(14)
+  expect(selectBox.height).toBeGreaterThanOrEqual(44)
+  expect(dateBox.width).toBeGreaterThan(240)
+  expect(dateBox.y).toBeGreaterThan(selectBox.bottom)
+  const dBox = await dialog.boundingBox()
+  expect(Math.abs(dBox!.x + dBox!.width / 2 - 195)).toBeLessThan(3)
+  await select.selectOption('440')
+  await expect(select).toHaveValue('440')
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+})
 test('OCR réellement exécuté en local sur une capture synthétique', async ({ page }) => {
   await add(page)
   const data = await page.evaluate(() => {
@@ -374,8 +407,20 @@ test('fiche match : classement, MVP/ACE, cache de chronologie, ancien journal in
   await expect(page.getByRole('button', { name: 'Fiche du match', exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await page.getByRole('button', { name: 'Fiche du match', exact: true }).click()
-  await expect(page.locator('.matchTable')).toHaveCount(1)
+  await expect(page.locator('.matchTable')).toHaveCount(2)
   await expect(page.locator('.matchTable .playerRow')).toHaveCount(10)
+  const panels = page.locator('.teamScorePanel')
+  await expect(panels).toHaveCount(2)
+  const panelRects = () =>
+    panels.evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect()
+        return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, width: r.width }
+      }),
+    )
+  const mobile = await panelRects()
+  expect(mobile[1].y).toBeGreaterThan(mobile[0].bottom)
+  expect(Math.abs(mobile[0].x - mobile[1].x)).toBeLessThan(2)
   await expect(page.locator('.matchTeamTitle')).toHaveCount(2)
   await expect(page.locator('.teamTotals')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('fiche-mobile.png') })
@@ -383,6 +428,7 @@ test('fiche match : classement, MVP/ACE, cache de chronologie, ancien journal in
     await page.locator('.matchTableScroll').evaluate((el) => el.scrollWidth <= el.clientWidth),
   ).toBe(true)
   await page.getByRole('button', { name: 'Classement', exact: true }).click()
+  await expect(page.locator('.matchTable')).toHaveCount(1)
   await expect(page.locator('.matchTable .playerRow').first().locator('.playerRating')).toContainText(
     '#1',
   )
@@ -390,7 +436,18 @@ test('fiche match : classement, MVP/ACE, cache de chronologie, ancien journal in
     '#10',
   )
   await page.getByRole('button', { name: 'Par équipes', exact: true }).click()
+  for (const width of [1024, 1366, 1920]) {
+    await page.setViewportSize({ width, height: 900 })
+    const desktop = await panelRects()
+    expect(Math.abs(desktop[0].y - desktop[1].y)).toBeLessThan(2)
+    expect(desktop[1].x).toBeGreaterThanOrEqual(desktop[0].right)
+    expect(Math.abs(desktop[0].width - desktop[1].width)).toBeLessThan(2)
+    expect(
+      await page.locator('.matchTableScroll').evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true)
+  }
   await page.setViewportSize({ width: 1366, height: 900 })
+  await page.screenshot({ path: testInfo.outputPath('fiche-desktop.png') })
   await expect(page.locator('.matchTable .playerRow')).toHaveCount(10)
   await expect(page.locator('.matchTable tr.allyPlayer')).toHaveCount(5)
   await expect(page.locator('.matchTable tr.enemyPlayer')).toHaveCount(5)

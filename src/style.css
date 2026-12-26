@@ -2333,3 +2333,333 @@ dialog.wide:has(.compactScoreboard) {
     min-height: 44px;
   }
 }
+
+/* Edge-to-edge alignment: the viewport gutter does not jump when a modal opens. */
+:root {
+  --control-surface: #182537;
+  --control-border: #34445a;
+  --control-radius: 14px;
+}
+html {
+  scrollbar-gutter: stable;
+}
+main > :is(.columns, .metrics, .pair.align) {
+  gap: var(--gap);
+}
+main > .columns > .stack {
+  gap: var(--gap);
+}
+.panelHead {
+  min-height: 36px;
+  align-items: center;
+}
+.panelHead > h2 {
+  min-width: 0;
+  text-wrap: pretty;
+}
+.panelHead > :is(.link, .select, button) {
+  flex-shrink: 0;
+}
+.panelHead > .link {
+  min-height: 36px;
+}
+.top .actions {
+  flex-shrink: 0;
+}
+.top button.icon,
+dialog header > button.icon,
+aside .brand button.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  background: #1b283b;
+  border: 1px solid #2a394f;
+  color: #c6d4e6;
+}
+@media (min-width: 1081px) {
+  .top button.mobile,
+  aside .brand button.mobile {
+    display: none;
+  }
+}
+.chartArea,
+.chartArea > div {
+  max-width: 100%;
+}
+:is(.pair, .triple, .rankFields) > label > :is(input, .select) {
+  margin-top: auto;
+}
+.row.lp {
+  align-items: end;
+}
+.row.lp > small {
+  padding-bottom: 6px;
+}
+dialog {
+  margin: auto;
+  inset: 0;
+}
+dialog:not(:has(.matchSheet)) {
+  --sheet-gutter: clamp(14px, 2.2vw, 24px);
+  border-radius: 20px;
+  box-shadow: 0 20px 70px #0007;
+  max-height: min(92dvh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px));
+}
+dialog:not(:has(.matchSheet)) > div {
+  padding: 0 var(--sheet-gutter) var(--sheet-gutter);
+}
+dialog:not(:has(.matchSheet)) header,
+dialog:not(:has(.matchSheet)) footer {
+  margin-inline: calc(-1 * var(--sheet-gutter));
+  padding-inline: var(--sheet-gutter);
+}
+dialog:not(:has(.matchSheet)) footer {
+  margin-bottom: calc(-1 * var(--sheet-gutter));
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+dialog:not(:has(.matchSheet)) header > h2 {
+  text-wrap: pretty;
+}
+.top .actions button {
+  border-radius: var(--control-radius);
+}
+.select {
+  border-radius: var(--control-radius);
+  max-width: 100%;
+}
+.select select,
+dialog select:not(.select select) {
+  border-radius: var(--control-radius);
+  background-color: var(--control-surface);
+  border-color: var(--control-border);
+  min-height: 42px;
+  padding-inline-end: 39px;
+  box-shadow: inset 0 1px 0 #ffffff08;
+}
+.select:not(:has(select:disabled)):hover select {
+  border-color: #60758d;
+}
+.select select:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+.select svg:last-child {
+  right: 8px;
+  width: 22px;
+  height: 22px;
+  padding: 4px;
+  background: #26364b;
+  color: #d5e8ef;
+  border-radius: 50%;
+}
+.profile svg {
+  border-radius: 50%;
+  background: #253449;
+  padding: 4px;
+  width: 24px;
+  height: 24px;
+}
+.row.choices {
+  padding: 4px;
+  gap: 3px;
+  border: 1px solid #293a4f;
+  background: #0d1624;
+  border-radius: 16px;
+}
+.choices button {
+  min-height: 38px;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  border-color: transparent;
+}
+.choices button[aria-pressed='true'] {
+  background: #213646;
+  color: #dcf4f3;
+}
+.choices .win[aria-pressed='true'] {
+  background: #16413a;
+  color: #a1f2dd;
+}
+.choices .loss[aria-pressed='true'] {
+  background: #442834;
+  color: #ffafbe;
+}
+.choices .remake[aria-pressed='true'] {
+  background: #2c3546;
+  color: #e6eaf2;
+}
+.scale button,
+.formLine button,
+.chip {
+  border-radius: 999px;
+}
+.matchViewSwitch {
+  border-radius: 999px;
+}
+.matchViewSwitch button {
+  border-radius: 999px;
+}
+.bar .filter {
+  min-height: 42px;
+  width: 42px;
+  padding: 8px;
+  flex: none;
+  border-radius: var(--control-radius);
+}
+.profile:focus-within {
+  outline-offset: 2px;
+}
+/* Native HTML selects retain their keyboard, screen-reader and touch-picker behavior.
+   On supported desktop engines, style the actual popup, not just its closed field. */
+@supports (appearance: base-select) and selector(::picker(select)) {
+  @media (hover: hover) and (pointer: fine) {
+    .select select,
+    dialog select:not(.select select),
+    .profile select,
+    .select select::picker(select),
+    dialog select:not(.select select)::picker(select),
+    .profile select::picker(select) {
+      appearance: base-select;
+    }
+    .select select::picker-icon,
+    .profile select::picker-icon {
+      display: none;
+    }
+    .select select::picker(select),
+    dialog select:not(.select select)::picker(select),
+    .profile select::picker(select) {
+      color: var(--fg);
+      background: #172235;
+      border: 1px solid #3b5068;
+      border-radius: 16px;
+      padding: 5px;
+      margin-block: 4px;
+      box-shadow: 0 12px 32px #0006;
+      opacity: 1;
+      max-height: min(350px, 60dvh);
+      max-width: calc(100vw - 24px);
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+    :is(.select, dialog, .profile) select option {
+      border-radius: 10px;
+      min-height: 34px;
+      padding: 6px 10px;
+      gap: 8px;
+      background: transparent;
+      color: #d8e2ed;
+      font-size: 13px;
+    }
+    :is(.select, dialog, .profile) select option:checked {
+      background: #1c3e43;
+      color: #b6f3e5;
+    }
+    :is(.select, dialog, .profile) select option:is(:hover, :focus-visible) {
+      background: #2b3c52;
+    }
+    .select:has(select:open) svg:last-child {
+      transform: rotate(180deg);
+    }
+  }
+}
+@media (max-width: 620px) {
+  .top button.icon,
+  .actions button,
+  .top .actions .sync,
+  dialog header > button.icon {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .top .mobile {
+    margin-left: 0;
+  }
+  main > .metrics {
+    gap: 10px;
+  }
+  .panelHead {
+    min-height: 40px;
+  }
+  .panelHead > .link {
+    min-height: 40px;
+  }
+  .select select,
+  dialog select:not(.select select),
+  .bar .filter {
+    min-height: 44px;
+  }
+  .select select {
+    padding-inline-end: 35px;
+  }
+  .select svg:last-child {
+    right: 7px;
+    width: 20px;
+    height: 20px;
+  }
+  .filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .filters .select {
+    width: 100%;
+  }
+  .filters .link {
+    grid-column: 1/-1;
+    justify-self: start;
+    min-height: 36px;
+  }
+  .tools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .tools input[type='search'] {
+    grid-column: 1/-1;
+    min-width: 0;
+  }
+}
+@media (max-width: 520px) {
+  dialog .pair:has(input[type='datetime-local']) > label:nth-child(-n + 2) {
+    grid-column: 1/-1;
+  }
+  dialog .scale {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+  }
+  dialog .scale button {
+    min-height: 44px;
+  }
+  dialog .choices button {
+    min-height: 44px;
+  }
+}
+:is(.panel, dialog) label .select select,
+:is(.panel, dialog) label > input:not([type='checkbox']):not([type='file']) {
+  min-height: 44px;
+}
+.tools input[type='search'] {
+  min-height: 42px;
+}
+main > .columns:has(> .stack) {
+  align-items: start;
+}
+@media (max-width: 620px) {
+  .bar .filter {
+    width: 44px;
+  }
+  .tools input[type='search'] {
+    min-height: 44px;
+  }
+}
+/* Mobile overlays stay physically centered, including devices with classic scrollbars. */
+@media (max-width: 620px) {
+  html {
+    scrollbar-gutter: auto;
+  }
+}

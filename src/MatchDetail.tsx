@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react'
+import { Fragment, useState, useEffect, useRef } from 'react'
+import './match-responsive.css'
 import {
   ResponsiveContainer,
   LineChart,
@@ -138,18 +139,16 @@ function Players({ data, g }: { data: MatchDetail; g: Game }) {
   const groupHeading = (team: number) => {
     const ally = team === own?.team
     return (
-      <tr className={'matchTeamTitle ' + (ally ? 'ally' : 'enemy')}>
-        <th colSpan={6}>
-          <span>
-            {g.result === 'remake' || winning == null
-              ? 'Équipe'
-              : team === winning
-                ? 'Victoire'
-                : 'Défaite'}
-          </span>
-          <small>{ally ? 'Mon équipe' : 'Équipe adverse'}</small>
-        </th>
-      </tr>
+      <caption className={'matchTeamTitle teamCaption ' + (ally ? 'ally' : 'enemy')}>
+        <span>
+          {g.result === 'remake' || winning == null
+            ? 'Équipe'
+            : team === winning
+              ? 'Victoire'
+              : 'Défaite'}
+        </span>
+        <small>{ally ? 'Mon équipe' : 'Équipe adverse'}</small>
+      </caption>
     )
   }
   const teamSummary =
@@ -178,12 +177,27 @@ function Players({ data, g }: { data: MatchDetail; g: Game }) {
             <div
               className={'teamTotals ' + (orderedTeams[0] === own?.team ? 'alliedFirst' : 'enemyFirst')}
             >
+              <div className="teamCompareLegend">
+                <span>{orderedTeams[0] === own?.team ? 'Mon équipe' : 'Équipe adverse'}</span>
+                <span>{orderedTeams[1] === own?.team ? 'Mon équipe' : 'Équipe adverse'}</span>
+              </div>
               {bar('Kills', a.kills, b.kills)}
               {bar('Or total', a.gold, b.gold)}
             </div>
           )
         })()
       : null
+  const headings = (
+    <thead>
+      <tr>
+        {['Champion', 'Minary', 'KDA', 'Dégâts', 'Statistiques', 'Objets'].map((s) => (
+          <th key={s} scope="col">
+            {s}
+          </th>
+        ))}
+      </tr>
+    </thead>
+  )
   return (
     <div className="stack">
       <div className="matchRankingHeading">
@@ -197,31 +211,28 @@ function Players({ data, g }: { data: MatchDetail; g: Game }) {
           </button>
         </div>
       </div>
-      <div className="matchTableScroll">
-        <table className="matchTable compactScoreboard">
-          <thead>
-            <tr>
-              {['Champion', 'Minary', 'KDA', 'Dégâts', 'Statistiques', 'Objets'].map((s) => (
-                <th key={s}>{s}</th>
-              ))}
-            </tr>
-          </thead>
-          {sortByScore ? (
+      <div className="matchTableScroll matchScoresFrame">
+        {sortByScore ? (
+          <table className="matchTable compactScoreboard" aria-label="Classement global">
+            {headings}
             <tbody>{(ranked.length ? ranked.map((r) => r.player) : data.roster).map(row)}</tbody>
-          ) : (
-            orderedTeams.map((team, index) => (
-              <tbody key={team}>
-                {index === 1 && teamSummary && (
-                  <tr className="matchTotalsRow">
-                    <td colSpan={6}>{teamSummary}</td>
-                  </tr>
-                )}
-                {groupHeading(team)}
-                {data.roster.filter((p) => p.team === team).map(row)}
-              </tbody>
-            ))
-          )}
-        </table>
+          </table>
+        ) : (
+          <div className="matchTeamsGrid" data-paired={orderedTeams.length === 2}>
+            {orderedTeams.map((team, index) => (
+              <Fragment key={team}>
+                {index === 1 && teamSummary}
+                <div className="teamScorePanel" data-slot={index}>
+                  <table className="matchTable compactScoreboard">
+                    {groupHeading(team)}
+                    {headings}
+                    <tbody>{data.roster.filter((p) => p.team === team).map(row)}</tbody>
+                  </table>
+                </div>
+              </Fragment>
+            ))}
+          </div>
+        )}
       </div>
       <details className="scoreExplain">
         <summary>Comment est calculé le score Minary ?</summary>
