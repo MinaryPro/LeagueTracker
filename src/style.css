@@ -1987,3 +1987,15 @@ main > .columns:has(> .stack) {
     scrollbar-gutter: auto;
   }
 }
+
+.googleAccess {
+  overflow-wrap: anywhere;
+  gap: 12px;
+}
+.googleAccess .row span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.googleAccess + small {
+  margin-top: 12px;
+}

@@ -1,24 +1,28 @@
 import express from 'express'
-import { timingSafeEqual } from 'node:crypto'
+import { firebaseAccess } from './firebase.ts'
 import { ApiError, requestSchema, detailRequestSchema, riotClient } from './riot.ts'
 
 export function api(env: Record<string, string | undefined>, call = fetch) {
   const app = express()
-  const key = env.RIOT_API_KEY?.trim() || '',
-    password = env.SYNC_PASSWORD || ''
+  const key = env.RIOT_API_KEY?.trim() || ''
   const sync = riotClient(key, call)
   let busy = false,
     windowStart = 0,
     requests = 0
   app.disable('x-powered-by')
-  const configured =
-    !!key &&
-    password.length >= 12 &&
-    password !== key &&
-    /^[!-~]+$/.test(password) &&
-    !/^RGAPI-/i.test(password)
-  app.get('/api/status', (_req, res) => {
-    res.set('Cache-Control', 'no-store').json({ configured })
+  const protect = firebaseAccess(app, env)
+  // Gate every Riot call, including reads served by the Riot client cache.
+  app.use(['/api/sync', '/api/detail'], protect, (_req, res, next) => {
+    if (Date.now() - windowStart > 60000) {
+      windowStart = Date.now()
+      requests = 0
+    }
+    if (++requests > 24) {
+      res.set('Retry-After', '60')
+      res.status(429).json({ error: 'Trop de demandes.' })
+      return
+    }
+    next()
   })
   app.post(
     '/api/sync',
@@ -41,26 +45,8 @@ export function api(env: Record<string, string | undefined>, call = fetch) {
     },
     express.json({ limit: '192kb' }),
     async (req, res) => {
-      res.set('Cache-Control', 'no-store')
       const fail = (status: number, error: string) => {
         res.status(status).json({ error })
-      }
-      if (!configured)
-        return fail(
-          503,
-          'Configure RIOT_API_KEY et SYNC_PASSWORD côté serveur. Le mode manuel reste disponible.',
-        )
-      const token = Buffer.from(req.get('Authorization') || ''),
-        expected = Buffer.from('Bearer ' + password)
-      if (expected.length !== token.length || !timingSafeEqual(expected, token))
-        return fail(401, 'Code de synchronisation incorrect.')
-      if (Date.now() - windowStart > 60000) {
-        windowStart = Date.now()
-        requests = 0
-      }
-      if (++requests > 24) {
-        res.set('Retry-After', '60')
-        return fail(429, 'Trop de demandes.')
       }
       const input = requestSchema.safeParse(req.body)
       if (!input.success) return fail(400, 'Vérifie le nom, le tag et la région.')
@@ -82,21 +68,7 @@ export function api(env: Record<string, string | undefined>, call = fetch) {
     },
   )
   app.post('/api/detail', express.json({ limit: '4kb' }), async (req, res) => {
-    res.set('Cache-Control', 'no-store')
     const fail = (status: number, error: string) => res.status(status).json({ error })
-    if (!configured) return fail(503, 'Serveur Riot non configuré.')
-    const token = Buffer.from(req.get('Authorization') || ''),
-      expected = Buffer.from('Bearer ' + password)
-    if (expected.length !== token.length || !timingSafeEqual(expected, token))
-      return fail(401, 'Code de synchronisation incorrect.')
-    if (Date.now() - windowStart > 60000) {
-      windowStart = Date.now()
-      requests = 0
-    }
-    if (++requests > 24) {
-      res.set('Retry-After', '60')
-      return fail(429, 'Trop de demandes.')
-    }
     const input = detailRequestSchema.safeParse(req.body)
     if (!input.success) return fail(400, 'Compte ou partie invalide.')
     if (busy) return fail(409, 'Une requête Riot est déjà en cours.')

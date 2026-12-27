@@ -5,3 +5,4 @@ dist/
 .playwright/
 test-results/
 public/ocr/
+firebase-debug*.log

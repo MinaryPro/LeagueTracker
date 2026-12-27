@@ -12,7 +12,7 @@ export default defineConfig(({ mode }) => ({
     {
       name: 'minary',
       configureServer(dev) {
-        dev.middlewares.use(api(loadEnv(mode, process.cwd(), ['RIOT_', 'SYNC_'])))
+        dev.middlewares.use(api(loadEnv(mode, process.cwd(), ['RIOT_', 'FIREBASE_'])))
       },
       generateBundle(_, bundle) {
         const files = [

@@ -16,15 +16,38 @@ Ouvrir [http://127.0.0.1:3000](http://127.0.0.1:3000). Aucune clé n’est néce
 
 **Garder la même adresse pour retrouver les données.** Les profils sont enregistrés dans le navigateur, par origine (protocole, domaine et port). Vite et le serveur de production local utilisent normalement deux ports distincts. Pour déplacer un profil, utiliser l’export puis l’import JSON dans Paramètres.
 
-## Activer Riot
+## Activer la synchronisation Riot avec Google
 
-1. Obtenir une clé auprès du [portail Riot Games](https://developer.riotgames.com/). Pour un usage durable, enregistrer le produit et choisir la clé adaptée aux [conditions Riot](https://developer.riotgames.com/docs/portal). Une clé de développement est temporaire.
-2. Copier `.env.example` dans `.env` à la racine. Renseigner `RIOT_API_KEY` et définir un `SYNC_PASSWORD` indépendant, aléatoire et privé. Utiliser par exemple 32 caractères alphanumériques, au minimum 12 caractères ASCII imprimables sans espace. Ne jamais utiliser un préfixe `VITE_` pour ces secrets. Ne pas publier le fichier.
-3. Redémarrer le serveur. Dans le site, choisir **Lier mon compte Riot**, saisir le nom et le tag séparément, choisir la plateforme, la file et la période du premier import, puis confirmer. Pour le serveur européen de l’Ouest, sélectionner EUW1.
-4. Dans la fenêtre d’accès, saisir **uniquement le code SYNC_PASSWORD**. La clé Riot reste sur le serveur. Le code est conservé dans le sessionStorage de l’onglet. Paramètres permet de l’oublier. L’option de synchronisation à l’ouverture est active si le code est disponible, par exemple après actualisation de cet onglet.
-5. Pour suivre un autre compte, créer un profil distinct. Pour suivre une autre file du même compte, changer la file sur le tableau de bord puis synchroniser.
+Le journal local fonctionne sans compte. La connexion Google autorise uniquement les requêtes vers Riot. Elle ne transfère ni les parties ni les notes vers Firebase. La déconnexion conserve les profils, les LP, les notes et les captures dans le navigateur. Les autres personnes qui ont accès à ce profil de navigateur peuvent donc consulter le journal.
 
-Si le serveur est absent, le site statique continue de fonctionner en mode manuel. Si Riot refuse une clé expirée, la remplacer côté serveur puis redémarrer Node. Le point d’accès `GET ./api/status` indique si la configuration locale est complète, sans authentifier la clé auprès de Riot.
+### Configurer Firebase Authentication
+
+1. Dans la [console Firebase](https://console.firebase.google.com/), créer ou choisir le projet puis enregistrer une application Web. Dans **Authentication → Sign-in method**, activer **Google** et choisir l’adresse d’assistance.
+2. Dans **Authentication → Settings → Authorized domains**, autoriser le domaine utilisé, par exemple `minary-leaguetracker-test.vercel.app`. Pour un essai local, ajouter `localhost` et ouvrir le site sur ce nom d’hôte. Autoriser les fenêtres de connexion.
+3. Copier `.env.example` dans `.env` pour le test local. Renseigner seulement `FIREBASE_PROJECT_ID` et `FIREBASE_WEB_API_KEY` depuis la configuration Web. Lancer `npm run dev`, ouvrir **Paramètres → Accès Google**, puis choisir son compte. Tant que l’UID ou la clé Riot manque, le serveur bloque les requêtes Riot. La première connexion suffit pour créer l’utilisateur Firebase.
+4. Dans **Authentication → Users**, vérifier l’adresse de son propre compte Google puis copier son **UID Firebase**. Aucun utilisateur n’est autorisé automatiquement. Ne jamais choisir un compte simplement parce qu’il est le premier inscrit.
+
+### Variables Vercel
+
+Dans **Settings → Environment Variables** du projet Vercel, cibler l’environnement voulu. Garder la clé Riot existante côté serveur. Les quatre noms sont sans préfixe `VITE_`.
+
+| Variable | Valeur | Visibilité |
+| --- | --- | --- |
+| `RIOT_API_KEY` | Clé du [portail Riot](https://developer.riotgames.com/), à renouveler si elle expire | Serveur uniquement |
+| `FIREBASE_ALLOWED_UID` | Un seul UID Firebase exact, sans espaces ni liste | Serveur uniquement |
+| `FIREBASE_PROJECT_ID` | `projectId` de la configuration Web Firebase | Public |
+| `FIREBASE_WEB_API_KEY` | `apiKey` de l’application Web Firebase | Public |
+
+La clé Web Firebase identifie le projet. Limiter son usage aux API nécessaires à Firebase Authentication (Identity Toolkit et Token Service). Configurer les domaines autorisés dans Firebase Authentication. Le site Vercel utilise la politique `no-referrer`. Un filtrage supplémentaire de la clé Web par référent HTTP risque donc de bloquer la connexion. Aucune clé privée de compte de service n’est nécessaire. Ne jamais publier `.env`, copier un secret dans le navigateur ou activer `FIREBASE_AUTH_EMULATOR_HOST` sur Vercel. La présence de cette dernière variable bloque les routes Riot.
+
+Après validation du déploiement, vérifier la connexion du propriétaire, une synchronisation, une fiche de match, la déconnexion et le refus d’un deuxième compte. Conserver l’ancienne variable `SYNC_PASSWORD` pour la version précédente jusqu’à validation de la bascule. Cette version l’ignore et efface uniquement le code obsolète de l’onglet. Une fois la bascule validée, retirer cette variable et protéger ou désactiver les anciens déploiements encore accessibles.
+
+### Utilisation et contrôles
+
+- **Lier mon compte Riot** permet de saisir le nom et le tag séparément, la plateforme (EUW1 pour l’Europe de l’Ouest), la file et la période. **Synchroniser** propose la connexion Google si nécessaire. Pour un autre compte Riot, créer un autre profil. Pour une autre file, changer la file sur le tableau de bord.
+- La synchronisation à l’ouverture est facultative. Elle attend la restauration et la validation de la session Google. **Paramètres → Accès Google → Se déconnecter** termine la session Firebase du navigateur. Les jetons déjà émis restent valides jusqu’à leur expiration habituelle (environ une heure). Pour couper l’accès serveur, retirer l’UID autorisé et appliquer la nouvelle configuration à tous les déploiements accessibles.
+- `GET /api/status` expose seulement l’état de configuration et les paramètres Web publics. `POST /api/status` vérifie la session sans contacter Riot. `POST /api/sync` et `POST /api/detail` exigent chaque fois un jeton Firebase dans l’en-tête Authorization. Firebase Admin vérifie la signature, le projet, l’émetteur et la validité du jeton. Le serveur compare le fournisseur Google et l’UID avant tout appel Riot, même pour les réponses en cache.
+- Les réponses **401** indiquent une session absente ou invalide, **403** un compte non autorisé, **503** une configuration incomplète. Le client renouvelle le jeton une seule fois après un 401. Une clé refusée par Riot produit une erreur **502** distincte.
 
 ## Saisie rapide
 
@@ -50,13 +73,13 @@ Si le serveur est absent, le site statique continue de fonctionner en mode manue
 
 Le projet utilise Vite pour le site statique et les fonctions Node de Vercel dans `api/status.mjs`, `api/sync.mjs` et `api/detail.mjs`. Le serveur local n’est pas requis. Le build actualise le module serveur ESM compilé `server/vercel-app.mjs` depuis `server/app.ts`. Importer le code source dans un projet Vercel dédié (framework Vite, Node 24, `npm ci`, `npm run build`, sortie `dist`). Ne pas publier `.env` ni `node_modules`.
 
-Le site manuel fonctionne immédiatement. Pour activer Riot, ajouter `RIOT_API_KEY` et `SYNC_PASSWORD` comme variables secrètes du projet, sur l’environnement déployé, puis redéployer. Le code de synchronisation doit être indépendant, fort et privé ; ne jamais placer la clé Riot dans l’interface. Les limites en mémoire sont propres à chaque instance Vercel, pas une limite distribuée ; conserver cet usage privé et respecter les quotas Riot (le service respecte aussi Retry-After). Tester les routes et les fonctionnalités sur le déploiement avant de remplacer un site existant. Les données restent dans le navigateur, par domaine ; exporter avant toute migration.
+Configurer les variables indiquées plus haut avant le déploiement autorisé. Les limites en mémoire sont propres à chaque instance Vercel. Le service respecte Retry-After. Conserver la même origine pour retrouver le journal dans le navigateur et exporter une sauvegarde avant tout changement de domaine.
 
 ## Déploiement
 
 **Pour la synchronisation Riot**, utiliser un hébergement Node avec une seule instance pour cet usage personnel. Installer les dépendances, exécuter `npm run build` puis `npm start`. Injecter les secrets sur le serveur. Le serveur écoute sur `127.0.0.1:3000` par défaut. Définir `HOST=0.0.0.0` si la plateforme l’exige, et `PORT` selon son routage. Servir l’interface et `api/` sur la même origine derrière HTTPS. Pour un sous-chemin comme `/LeagueTracker/`, conserver la barre finale et enlever ce préfixe au niveau du proxy avant de transmettre toutes les requêtes à Node.
 
-Le serveur ne publie que `dist/` et ses routes. Ne pas servir la racine du dépôt. Ne pas journaliser Authorization ou X-Riot-Token. Les appels Riot utilisent des hôtes prédéfinis, un cache en mémoire, une limite de demandes et une seule synchronisation simultanée. Le client observe Retry-After avec au maximum trois reprises automatiques pour les pauses de 125 secondes ou moins. Le code d’accès protège l’usage du quota personnel. Pour un service public multi-utilisateur, prévoir une authentification individuelle, des limites partagées et les autorisations Riot adaptées.
+Le serveur ne publie que `dist/` et ses routes. Ne pas servir la racine du dépôt. Ne pas journaliser Authorization ou X-Riot-Token. Les appels Riot utilisent des hôtes prédéfinis, un cache en mémoire, une limite de demandes et une seule synchronisation simultanée. Le client observe Retry-After avec au maximum trois reprises automatiques pour les pauses de 125 secondes ou moins. La vérification Firebase limite l’accès au propriétaire. Pour un service public multi-utilisateur, prévoir une authentification individuelle, des limites partagées et les autorisations Riot adaptées.
 
 **Pour un hébergement statique**, publier uniquement le contenu de `dist/` après compilation. Dans GitHub Pages choisir GitHub Actions comme source puis lancer manuellement « Publier le site statique sur GitHub Pages » depuis Actions, après intégration du workflow à la branche par défaut. Ne pas publier directement l’index source. GitHub Pages seul ne peut pas exécuter le serveur Riot. Aucune clé ne doit être placée dans le build ou dans ce workflow.
 
@@ -76,12 +99,20 @@ npm run test:e2e
 
 Playwright démarre son serveur sur le port 4189, utilise Chromium système s’il est disponible ou accepte `CHROMIUM_PATH`. Les tests emploient des réponses Riot simulées. Le test OCR utilise une image synthétique générée dans le navigateur. Aucune clé réelle n’est requise.
 
+Les tests serveur vérifient les jetons signés localement avec Firebase Admin et un certificat de test. Pour tester séparément la connexion avec les SDK Web et Admin, la restauration de session, la déconnexion et le refus d’un autre UID, lancer depuis la racine du dépôt avec Chromium installé.
+
+```sh
+npx --yes firebase-tools@16.0.1 emulators:exec --only auth --project demo-minary --config tests/firebase.json "node tests/firebase-emulator.mjs"
+```
+
+Le test utilise l’émulateur officiel en boucle locale et des identités fictives. Il simule la sélection du compte Google. La fenêtre Google réelle, les domaines autorisés et la configuration du propriétaire restent à vérifier avec le projet Firebase réel.
+
 Minary Tracker isn’t endorsed by Riot Games and doesn’t reflect the views or opinions of Riot Games or anyone officially involved in producing or managing League of Legends. League of Legends and Riot Games are trademarks or registered trademarks of Riot Games, Inc.
 
 ## Historique et fiche du match
 
 - Déplier une ligne affiche les deux côtés du duel, les coéquipiers de botlane, les statistiques et les équipements. Survoler les icônes pour lire leur nom. Les images publiques Data Dragon déjà chargées sous le contrôle du service worker sont mises en cache. En cas d’image indisponible, les portraits passent aux initiales et les objets, sorts et runes à des pictogrammes.
 - Le graphique oppose le joueur suivi à gauche (turquoise) à son adversaire direct à droite (corail). La première ligne compare les ratios KDA des équipes et donne leurs totaux d’éliminations, de morts et d’assistances. La KP se lit sur 100 %. Les autres barres sont proportionnelles à la plus grande valeur de chaque ligne. Un tiret indique une valeur inconnue. Les fragments de statistiques sont conservés sans apparaître parmi les runes. La synthèse garde la note et la place.
-- **Fiche du match** présente les joueurs de chaque équipe par rôle, côte à côte dès que la zone de comparaison dispose de 680 px. Le mode **Classement** trie les dix joueurs par score. Les nouvelles synchronisations conservent les compositions sans Riot ID des tiers. Pour un ancien match Riot sans composition, ouvrir sa fiche avec le code de synchronisation. Les données de cette fiche sont conservées dans un cache local indépendant du journal pendant 30 jours. La chronologie se charge sur demande.
+- **Fiche du match** présente les joueurs de chaque équipe par rôle, côte à côte dès que la zone de comparaison dispose de 680 px. Le mode **Classement** trie les dix joueurs par score. Les nouvelles synchronisations conservent les compositions sans Riot ID des tiers. Pour un ancien match Riot sans composition, se connecter avec le compte Google autorisé puis ouvrir sa fiche. Les données de cette fiche sont conservées dans un cache local indépendant du journal pendant 30 jours. La chronologie se charge sur demande.
 - **Note Minary et place** se calculent localement dès que les deux équipes de cinq et le joueur suivi sont identifiés, hors remakes. La note sur 10 utilise le KDA (30 %), la participation aux éliminations (25 %), les dégâts (20 %), l’or (10 %), les CS (5 %) et la vision (10 %). Le meilleur score de l’équipe gagnante reçoit MVP et celui de l’équipe perdante ACE. La note Minary est une estimation indépendante de Riot.
 - La **note personnelle** reste celle du débrief. Une place saisie à la main est affichée séparément et reste prioritaire pour la place moyenne et les Top 2. Aucun LP historique n’est déduit du score. Les données historiques de tilt sont préservées pour la compatibilité des sauvegardes.

@@ -48,7 +48,7 @@ export type Tracker = {
   demo: boolean
   toggleDemo: () => void
   busy: boolean
-  sync: (password?: string) => void
+  sync: () => void
   rememberTeam: (key: string, roster: NonNullable<Game['roster']>) => void
   syncResult: string
 }

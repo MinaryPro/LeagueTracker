@@ -1,3 +1,5 @@
+import nock from 'nock'
+import { generateKeyPairSync, sign } from 'node:crypto'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { normalize, riotClient, requestSchema, ApiError } from '../server/riot.ts'
@@ -102,28 +104,127 @@ test('429 bloque même la prochaine requête et 403 est traduit sans exposer de 
     /expirée/,
   )
 })
-test('serveur authentifié, routes et données strictement limitées', async () => {
-  const app = api(
-    { RIOT_API_KEY: 'secret', SYNC_PASSWORD: 'password-test-123' },
-    async () => new Response(null, { status: 403 }),
-  )
+const env = {
+  RIOT_API_KEY: 'server-only-sentinel',
+  FIREBASE_ALLOWED_UID: 'owner-uid',
+  FIREBASE_PROJECT_ID: 'demo-minary',
+  FIREBASE_WEB_API_KEY: 'AIza' + 'X'.repeat(35),
+}
+
+test('Firebase Admin vérifie le jeton Google et protège les deux routes avant toute requête Riot', async () => {
+  // Exercise the real certificate/signature verification path with a temporary local issuer.
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const issuer = nock('https://www.googleapis.com')
+    .get('/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com')
+    .reply(
+      200,
+      { local: publicKey.export({ format: 'pem', type: 'spki' }) },
+      { 'cache-control': 'public, max-age=3600' },
+    )
+  const encode = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url')
+  const now = Math.floor(Date.now() / 1000)
+  function token(overrides: Record<string, unknown> = {}) {
+    const claims = {
+      iat: now,
+      auth_time: now,
+      exp: now + 600,
+      aud: env.FIREBASE_PROJECT_ID,
+      iss: 'https://securetoken.google.com/' + env.FIREBASE_PROJECT_ID,
+      sub: env.FIREBASE_ALLOWED_UID,
+      firebase: { sign_in_provider: 'google.com' },
+      ...overrides,
+    }
+    const data = encode({ alg: 'RS256', kid: 'local', typ: 'JWT' }) + '.' + encode(claims)
+    return data + '.' + sign('RSA-SHA256', Buffer.from(data), privateKey).toString('base64url')
+  }
+  let calls = 0
+  const app = api({ ...env, SYNC_PASSWORD: 'old-code-must-not-work' }, async (url, init) => {
+    ++calls
+    assert.equal(new Headers(init?.headers).get('X-Riot-Token'), env.RIOT_API_KEY)
+    assert.equal(new Headers(init?.headers).get('Authorization'), null)
+    if (String(url).includes('accounts/')) return Response.json({ puuid: 'player' })
+    if (String(url).includes('/ids?')) return Response.json(['EUW1_12'])
+    if (String(url).includes('entries/')) return Response.json([])
+    return Response.json(raw)
+  })
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
+  const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/api/'
+  const send = (path: string, bearer?: string, data: unknown = input) =>
+    fetch(base + path, {
+      method: 'POST',
+      headers: {
+        ...(bearer ? { Authorization: 'Bearer ' + bearer } : {}),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(data),
+    })
   try {
-    const send = (data: unknown, code = 'password-test-123') =>
-      fetch('http://127.0.0.1:' + (server.address() as AddressInfo).port + '/api/sync', {
-        method: 'POST',
-        headers: { Authorization: 'Bearer ' + code, 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
-      })
-    assert.equal((await send(input, 'wrong')).status, 401)
-    assert.equal((await send({ ...input, region: 'example.com' })).status, 400)
-    assert.equal((await send({ ...input, screenshot: 'x' })).status, 400)
-    const response = await send(input)
-    assert.equal(response.status, 502)
-    assert.ok(!(await response.text()).includes('secret'))
+    const status = await fetch(base + 'status')
+    assert.match(status.headers.get('cache-control') ?? '', /no-store/)
+    assert.deepEqual(await status.json(), {
+      configured: true,
+      firebase: {
+        apiKey: env.FIREBASE_WEB_API_KEY,
+        authDomain: 'demo-minary.firebaseapp.com',
+        projectId: env.FIREBASE_PROJECT_ID,
+      },
+    })
+    const owner = token()
+    const invalid = [
+      undefined,
+      'old-code-must-not-work',
+      owner.slice(0, -12) + 'AAAAAAAAAAAA',
+      token({ exp: now - 180 }),
+      token({ aud: 'demo-elsewhere' }),
+      token({ iss: 'https://example.net' }),
+    ]
+    const forbidden = [
+      token({ sub: 'other-uid' }),
+      token({ firebase: { sign_in_provider: 'password' } }),
+      token({ firebase: { sign_in_provider: 'google.com', tenant: 'other' } }),
+    ]
+    for (const path of ['status', 'sync', 'detail']) {
+      for (const value of invalid) assert.equal((await send(path, value)).status, 401)
+      for (const value of forbidden) assert.equal((await send(path, value)).status, 403)
+    }
+    assert.equal(calls, 0)
+    assert.equal((await send('status', owner)).status, 200)
+    assert.equal((await send('sync', owner, { ...input, region: 'example.com' })).status, 400)
+    assert.equal((await send('sync', owner, { ...input, screenshot: 'x' })).status, 400)
+    const detail = { name: input.name, tag: input.tag, region: input.region, matchId: 'EUW1_12' }
+    assert.equal((await send('sync', owner)).status, 200)
+    assert.equal((await send('detail', owner, detail)).status, 200)
+    assert.ok(calls > 0)
+    const before = calls
+    assert.equal((await send('detail', forbidden[0], detail)).status, 403)
+    assert.equal(calls, before)
+    issuer.done()
   } finally {
+    nock.cleanAll()
     server.close()
+  }
+})
+
+test('service fermé sans UID unique, en mode émulateur ou si la clé Riot est utilisée comme clé Web', async () => {
+  for (const config of [
+    { FIREBASE_ALLOWED_UID: '' },
+    { FIREBASE_ALLOWED_UID: 'one,two' },
+    { FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099' },
+    { RIOT_API_KEY: env.FIREBASE_WEB_API_KEY },
+  ]) {
+    const server = api({ ...env, ...config }).listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    try {
+      const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/api/'
+      const result = await (await fetch(base + 'status')).json()
+      assert.equal(result.configured, false)
+      assert.ok(!JSON.stringify(result).includes(config.RIOT_API_KEY ?? env.RIOT_API_KEY))
+      for (const path of ['sync', 'detail', 'status'])
+        assert.equal((await fetch(base + path, { method: 'POST' })).status, 503)
+    } finally {
+      server.close()
+    }
   }
 })
 

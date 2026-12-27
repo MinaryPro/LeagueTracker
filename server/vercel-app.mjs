@@ -1,6 +1,63 @@
 // server/app.ts
 import express from "express";
-import { timingSafeEqual } from "node:crypto";
+
+// server/firebase.ts
+import { getApps, initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+function verifier(projectId) {
+  const name = "minary-" + projectId;
+  const app = getApps().find((x) => x.name === name) ?? initializeApp({ projectId }, name);
+  const auth = getAuth(app);
+  return (token) => auth.verifyIdToken(token);
+}
+function firebaseAccess(app, env) {
+  const projectId = env.FIREBASE_PROJECT_ID?.trim() ?? "";
+  const apiKey = env.FIREBASE_WEB_API_KEY?.trim() ?? "";
+  const allowed = env.FIREBASE_ALLOWED_UID ?? "";
+  const riot = env.RIOT_API_KEY?.trim();
+  const firebase = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projectId) && /^AIza[\w-]{30,50}$/.test(apiKey) && apiKey !== riot ? { projectId, apiKey, authDomain: projectId + ".firebaseapp.com" } : void 0;
+  const emulator = env.FIREBASE_AUTH_EMULATOR_HOST || process.env.FIREBASE_AUTH_EMULATOR_HOST;
+  const configured = !!(firebase && riot && /^[A-Za-z0-9_-]{1,128}$/.test(allowed) && !emulator);
+  const verify = configured ? verifier(projectId) : void 0;
+  app.use("/api", (_req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    next();
+  });
+  app.get("/api/status", (_req, res) => {
+    res.json({ configured, firebase });
+  });
+  const protect = requireGoogleUid(allowed, verify);
+  app.post("/api/status", protect, (_req, res) => {
+    res.json({ authorized: true });
+  });
+  return protect;
+}
+function requireGoogleUid(allowed, verify) {
+  return async (req, res, next) => {
+    if (!verify) {
+      res.status(503).json({ error: "Acc\xE8s Riot non configur\xE9. Le journal local reste disponible." });
+      return;
+    }
+    const header = req.get("Authorization") ?? "";
+    const match2 = /^Bearer ([^\s,]{1,8192})$/i.exec(header);
+    if (!match2) {
+      res.status(401).json({ error: "Connexion Google requise." });
+      return;
+    }
+    let identity;
+    try {
+      identity = await verify(match2[1]);
+    } catch {
+      res.status(401).json({ error: "Session Firebase expir\xE9e ou invalide." });
+      return;
+    }
+    if (identity.uid !== allowed || identity.firebase?.sign_in_provider !== "google.com" || identity.firebase.tenant) {
+      res.status(403).json({ error: "Ce compte Google n\u2019est pas autoris\xE9." });
+      return;
+    }
+    next();
+  };
+}
 
 // server/riot.ts
 import { z as z2 } from "zod";
@@ -495,13 +552,22 @@ function riotClient(key, call = fetch) {
 // server/app.ts
 function api(env, call = fetch) {
   const app = express();
-  const key = env.RIOT_API_KEY?.trim() || "", password = env.SYNC_PASSWORD || "";
+  const key = env.RIOT_API_KEY?.trim() || "";
   const sync = riotClient(key, call);
   let busy = false, windowStart = 0, requests = 0;
   app.disable("x-powered-by");
-  const configured = !!key && password.length >= 12 && password !== key && /^[!-~]+$/.test(password) && !/^RGAPI-/i.test(password);
-  app.get("/api/status", (_req, res) => {
-    res.set("Cache-Control", "no-store").json({ configured });
+  const protect = firebaseAccess(app, env);
+  app.use(["/api/sync", "/api/detail"], protect, (_req, res, next) => {
+    if (Date.now() - windowStart > 6e4) {
+      windowStart = Date.now();
+      requests = 0;
+    }
+    if (++requests > 24) {
+      res.set("Retry-After", "60");
+      res.status(429).json({ error: "Trop de demandes." });
+      return;
+    }
+    next();
   });
   app.post(
     "/api/sync",
@@ -523,26 +589,9 @@ function api(env, call = fetch) {
     },
     express.json({ limit: "192kb" }),
     async (req, res) => {
-      res.set("Cache-Control", "no-store");
       const fail = (status, error) => {
         res.status(status).json({ error });
       };
-      if (!configured)
-        return fail(
-          503,
-          "Configure RIOT_API_KEY et SYNC_PASSWORD c\xF4t\xE9 serveur. Le mode manuel reste disponible."
-        );
-      const token = Buffer.from(req.get("Authorization") || ""), expected = Buffer.from("Bearer " + password);
-      if (expected.length !== token.length || !timingSafeEqual(expected, token))
-        return fail(401, "Code de synchronisation incorrect.");
-      if (Date.now() - windowStart > 6e4) {
-        windowStart = Date.now();
-        requests = 0;
-      }
-      if (++requests > 24) {
-        res.set("Retry-After", "60");
-        return fail(429, "Trop de demandes.");
-      }
       const input = requestSchema.safeParse(req.body);
       if (!input.success) return fail(400, "V\xE9rifie le nom, le tag et la r\xE9gion.");
       if (busy) return fail(409, "Une synchronisation est d\xE9j\xE0 en cours.");
@@ -563,20 +612,7 @@ function api(env, call = fetch) {
     }
   );
   app.post("/api/detail", express.json({ limit: "4kb" }), async (req, res) => {
-    res.set("Cache-Control", "no-store");
     const fail = (status, error) => res.status(status).json({ error });
-    if (!configured) return fail(503, "Serveur Riot non configur\xE9.");
-    const token = Buffer.from(req.get("Authorization") || ""), expected = Buffer.from("Bearer " + password);
-    if (expected.length !== token.length || !timingSafeEqual(expected, token))
-      return fail(401, "Code de synchronisation incorrect.");
-    if (Date.now() - windowStart > 6e4) {
-      windowStart = Date.now();
-      requests = 0;
-    }
-    if (++requests > 24) {
-      res.set("Retry-After", "60");
-      return fail(429, "Trop de demandes.");
-    }
     const input = detailRequestSchema.safeParse(req.body);
     if (!input.success) return fail(400, "Compte ou partie invalide.");
     if (busy) return fail(409, "Une requ\xEAte Riot est d\xE9j\xE0 en cours.");

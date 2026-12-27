@@ -1,3 +1,4 @@
+import { AccessProvider, useAccess } from './access'
 import { createRoot } from 'react-dom/client'
 import { useState, useEffect, useRef } from 'react'
 import {
@@ -412,7 +413,8 @@ function App({ initial }: { initial: State }) {
     if (ok && close) open(null)
     return ok
   }
-  async function sync(password?: string) {
+  const access = useAccess()
+  async function sync() {
     if (busy || demo || writing.current) return
     const report = (text: string) => setSyncReport({ profile: p.id, queue: p.queue, text })
     setSyncReport(undefined)
@@ -421,9 +423,7 @@ function App({ initial }: { initial: State }) {
       open({ type: 'settings' })
       return
     }
-    const code = password || sessionStorage.getItem('sync-code')
-    if (!code) {
-      report('Saisis ton code privé de synchronisation.')
+    if (access.phase !== 'authorized') {
       open({ type: 'sync' })
       return
     }
@@ -441,7 +441,7 @@ function App({ initial }: { initial: State }) {
       while (true) {
         let data
         try {
-          data = await fetchGames(current, code, since, abort.signal)
+          data = await fetchGames(current, access.request, since, abort.signal)
         } catch (e) {
           if (!(e instanceof Quota) || e.seconds > 125 || ++retries > 3) throw e
           for (let seconds = e.seconds; seconds > 0; seconds--) {
@@ -502,9 +502,23 @@ function App({ initial }: { initial: State }) {
       setBusy(false)
     }
   }
+  // Wait for the restored Google session without starting a popup or interrupting a draft.
+  const initialSync = useRef(true)
   useEffect(() => {
-    if (p.auto && p.riot && p.tag && navigator.onLine && sessionStorage.getItem('sync-code')) void sync()
-  }, [])
+    if (!initialSync.current || access.phase === 'loading' || access.phase === 'checking') return
+    initialSync.current = false
+    if (
+      access.phase === 'authorized' &&
+      p.auto &&
+      p.riot &&
+      p.tag &&
+      navigator.onLine &&
+      !modal &&
+      !demo &&
+      state === initial
+    )
+      void sync()
+  }, [access.phase, modal, demo, state])
   return (
     <Context.Provider
       value={{
@@ -566,9 +580,21 @@ function App({ initial }: { initial: State }) {
     </Context.Provider>
   )
 }
+// Discard only the obsolete per-tab credential. Never touch the journal or profile stores.
+try {
+  sessionStorage.removeItem('sync-code')
+} catch {
+  /* Storage may be restricted. */
+}
 const root = createRoot(document.getElementById('root')!)
 load()
-  .then((initial) => root.render(<App initial={initial} />))
+  .then((initial) =>
+    root.render(
+      <AccessProvider>
+        <App initial={initial} />
+      </AccessProvider>,
+    ),
+  )
   .catch(() =>
     root.render(
       <p>

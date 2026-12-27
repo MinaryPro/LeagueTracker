@@ -1,3 +1,4 @@
+import { GoogleAccess, useAccess } from './access'
 import { Fragment, useState, useEffect, useRef } from 'react'
 import './match-responsive.css'
 import {
@@ -278,10 +279,9 @@ export function MatchDialog({ game: g }: { game: Game }) {
   const key = detailKey(p, g.matchId ?? '')
   const [data, setData] = useState<MatchDetail | undefined>(g.roster ? { roster: g.roster } : undefined)
   const [busy, setBusy] = useState(false),
-    [error, setError] = useState(''),
-    [code, setCode] = useState(''),
-    [ask, setAsk] = useState(false)
-  const [wantTimeline, setWantTimeline] = useState(false)
+    [error, setError] = useState('')
+  const access = useAccess()
+  const authorized = access.phase === 'authorized'
   const active = useRef(true),
     abort = useRef<AbortController | null>(null)
   useEffect(() => {
@@ -293,52 +293,29 @@ export function MatchDialog({ game: g }: { game: Game }) {
           if (d) {
             if (!g.roster) rememberTeam(key, d.roster)
             setData((old) => (old?.timeline ? old : { ...d, roster: g.roster ?? d.roster }))
-          } else if (!g.roster && sessionStorage.getItem('sync-code') && !abort.current)
-            void fetchDetail(false)
+          } else if (!g.roster && authorized && !abort.current) void fetchDetail(false)
         })
         .catch(() => {})
     return () => {
       active.current = false
       abort.current?.abort()
     }
-  }, [key, demo, g.matchId])
-  async function fetchDetail(timeline: boolean, password?: string) {
+  }, [key, demo, g.matchId, authorized])
+  async function fetchDetail(timeline: boolean) {
     if (busy || (abort.current && !abort.current.signal.aborted) || demo || !g.matchId) return
-    const pass = password || sessionStorage.getItem('sync-code')
-    if (!pass) {
-      setWantTimeline(timeline)
-      setAsk(true)
-      return
-    }
-    if (/^RGAPI-/i.test(pass)) {
-      setError('Utilise ton code privé de synchronisation, jamais la clé Riot.')
-      return
-    }
+    if (!authorized) return
     setBusy(true)
     setError('')
-    setAsk(false)
     const ctrl = new AbortController()
     abort.current = ctrl
     try {
-      const r = await fetch('./api/detail', {
-        method: 'POST',
-        signal: ctrl.signal,
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + pass },
-        body: JSON.stringify({
-          name: p.riot,
-          tag: p.tag,
-          region: p.region,
-          matchId: g.matchId,
-          timeline,
-        }),
-      })
+      const r = await access.request(
+        'detail',
+        { name: p.riot, tag: p.tag, region: p.region, matchId: g.matchId, timeline },
+        ctrl.signal,
+      )
       const raw = await r.json()
       if (!r.ok) {
-        if (r.status === 401) {
-          sessionStorage.removeItem('sync-code')
-          setAsk(true)
-          setWantTimeline(timeline)
-        }
         throw Error(
           r.status === 429
             ? 'Quota Riot atteint. Réessaie dans ' + (r.headers.get('Retry-After') || '60') + ' s.'
@@ -347,7 +324,6 @@ export function MatchDialog({ game: g }: { game: Game }) {
       }
       const parsed = detailSchema.parse(raw)
       if (!active.current) return
-      sessionStorage.setItem('sync-code', pass)
       if (!g.roster) rememberTeam(key, parsed.roster)
       setData({ ...parsed, roster: g.roster ?? parsed.roster })
       void writeMatchDetail(key, parsed).catch(() => {})
@@ -409,37 +385,25 @@ export function MatchDialog({ game: g }: { game: Game }) {
             détails sans réimporter ton journal.
           </p>
         )}
-        {!data && !demo && (
+        {!data && !demo && authorized && (
           <button disabled={busy} className="primary" onClick={() => void fetchDetail(false)}>
             Charger les 10 joueurs
           </button>
         )}
-        {data && !timeline && !demo && g.matchId && (
+        {data && !timeline && !demo && g.matchId && authorized && (
           <button disabled={busy} onClick={() => void fetchDetail(true)}>
             Charger la chronologie (à la demande)
           </button>
         )}
-        {ask && (
-          <form
-            className="stack"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void fetchDetail(wantTimeline, code)
-            }}
-          >
-            <label>
-              Code privé de synchronisation
-              <input
-                type="password"
-                autoComplete="off"
-                minLength={12}
-                required
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-              />
-            </label>
-            <button className="primary">Charger</button>
-          </form>
+        {!demo && g.matchId && !timeline && !authorized && (
+          <div className="stack">
+            <small>
+              {data
+                ? 'Connexion Google requise pour la chronologie.'
+                : 'Connexion Google requise pour charger les joueurs.'}
+            </small>
+            <GoogleAccess />
+          </div>
         )}
         {busy && (
           <div role="status" className="row">

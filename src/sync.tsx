@@ -1,3 +1,4 @@
+import { GoogleAccess, useAccess, type RiotRequest } from './access'
 import { useState, useEffect } from 'react'
 import { date, clock, kdaText, gameSchema, sampleSchema, type Profile, type Queue } from './model'
 import { z } from 'zod'
@@ -20,7 +21,7 @@ export class Quota extends Error {
 }
 export async function fetchGames(
   p: Profile,
-  code: string,
+  request: RiotRequest,
   since: number,
   signal: AbortSignal,
 ): Promise<Sync> {
@@ -31,18 +32,15 @@ export async function fetchGames(
       .filter(Boolean),
     ...p.ignored,
   ].slice(0, 5000)
-  const r = await fetch('./api/sync', {
-    method: 'POST',
+  const r = await request(
+    'sync',
+    { name: p.riot, tag: p.tag, region: p.region, queue: p.queue, known, since },
     signal,
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + code },
-    redirect: 'error',
-    body: JSON.stringify({ name: p.riot, tag: p.tag, region: p.region, queue: p.queue, known, since }),
-  })
+  )
   if (!r.headers.get('content-type')?.includes('application/json'))
     throw Error('Serveur Riot indisponible. Vérifie la configuration de l’hébergement.')
   const raw = await r.json()
   if (!r.ok) {
-    if (r.status === 401) sessionStorage.removeItem('sync-code')
     if (r.status === 429) throw new Quota(Number(r.headers.get('Retry-After')) || 60)
     throw Error(raw.error || 'Échec de la synchronisation.')
   }
@@ -50,55 +48,19 @@ export async function fetchGames(
 }
 export function SyncDialog() {
   const { sync } = useTracker()
-  const [code, set] = useState('')
-  const [configured, status] = useState<boolean>()
+  const { phase } = useAccess()
   useEffect(() => {
-    fetch('./api/status')
-      .then((r) => r.json())
-      .then((data) => status(data.configured === true))
-      .catch(() => status(false))
-  }, [])
+    if (phase === 'authorized') sync()
+  }, [phase])
   return (
-    <Dialog title="Accès à la synchronisation">
-      <form
-        className="stack"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!configured || /^RGAPI-/i.test(code)) return
-          sessionStorage.setItem('sync-code', code)
-          sync(code)
-        }}
-      >
-        {configured === false && (
-          <div className="notice">
-            Serveur Riot absent ou non configuré. Sur Vercel, renseigne RIOT_API_KEY et SYNC_PASSWORD
-            dans les variables d’environnement et redéploie. En local, utilise le fichier .env.
-            La saisie manuelle et l’OCR restent disponibles.
-          </div>
-        )}
+    <Dialog title="Synchronisation Riot">
+      <div className="stack">
         <p>
-          Entre le code personnel SYNC_PASSWORD du serveur. L’accès reste actif dans cet onglet jusqu’à
-          sa fermeture.
+          Connecte-toi avec ton compte Google autorisé pour lancer l’import. Tes parties et tes notes
+          restent dans ce navigateur.
         </p>
-        <label>
-          Code de synchronisation
-          <input
-            required
-            type="password"
-            disabled={!configured}
-            autoComplete="off"
-            minLength={12}
-            pattern="[!-~]+"
-            title="12 caractères minimum, sans espaces ni accents"
-            value={code}
-            onChange={(e) => set(e.target.value)}
-          />
-        </label>
-        {/^RGAPI-/i.test(code) && <p className="red">Ne saisis jamais la clé Riot ici.</p>}
-        <button disabled={!configured || /^RGAPI-/i.test(code)} className="primary">
-          Synchroniser
-        </button>
-      </form>
+        <GoogleAccess />
+      </div>
     </Dialog>
   )
 }

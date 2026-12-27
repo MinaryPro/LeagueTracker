@@ -1,3 +1,4 @@
+import { GoogleAccess } from './access'
 import { useState, type FormEvent } from 'react'
 import { Database, Download, ExternalLink, Plus, Shield, Trash2, UserRound } from 'lucide-react'
 import { Dialog, Panel, Select, useTracker } from './ui'
@@ -156,11 +157,11 @@ export function ProfileForm({ modal = false }: { modal?: boolean }) {
           checked={draft.auto}
           onChange={(e) => set({ ...draft, auto: e.target.checked })}
         />
-        Synchroniser à l’ouverture si le code est actif dans l’onglet
+        Synchroniser à l’ouverture si la session Google est autorisée
       </label>
       <small>
         La synchronisation nécessite le serveur Minary configuré. Seuls ton Riot ID, ta région, la file,
-        la période et les identifiants de parties sont envoyés avec le code d’accès.
+        la période et les identifiants de parties sont envoyés au serveur avec ton jeton Firebase.
       </small>
       {!modal && (
         <>
@@ -517,7 +518,7 @@ function Extras() {
   )
 }
 export function SettingsPage() {
-  const { p, state, open, commit, go, notify } = useTracker()
+  const { p, state, open, commit, go, demo } = useTracker()
   return (
     <div key={p.id} className="pair align">
       <div className="stack">
@@ -533,14 +534,6 @@ export function SettingsPage() {
         >
           <ProfileForm key={p.queue} />
           <div className="row wrap bottomActions">
-            <button
-              onClick={() => {
-                sessionStorage.removeItem('sync-code')
-                notify('Accès à la synchronisation oublié.')
-              }}
-            >
-              Oublier le code
-            </button>
             {state.profiles.length > 1 && (
               <button
                 className="red"
@@ -558,6 +551,15 @@ export function SettingsPage() {
             )}
           </div>
         </Panel>
+        {!demo && (
+          <Panel title="Accès Google" icon={<Shield />}>
+            <GoogleAccess />
+            <small>
+              La connexion autorise les requêtes Riot. La déconnexion conserve le journal et les notes
+              sur cet appareil.
+            </small>
+          </Panel>
+        )}
         <Archives />
       </div>
       <div className="stack">

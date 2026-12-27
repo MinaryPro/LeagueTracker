@@ -1,4 +1,46 @@
 import { test, expect, type Page } from '@playwright/test'
+test.use({ serviceWorkers: 'block' })
+// Only the browser fixture intercepts the SDK chunk. Production has no test login switch.
+async function mockGoogle(page: Page, allowed = true) {
+  await page.route('**/assets/firebaseClient-*.js', (r) =>
+    r.fulfill({
+      contentType: 'text/javascript',
+      body: `
+    export default function(){
+      let observe
+      const user={email:'tracker@example.com',getIdToken:async force=>force?'renewed-token':'firebase-test-token'}
+      return {
+        subscribe(listener){
+          observe=listener
+          listener(sessionStorage.getItem('mock-session')?user:null)
+          return ()=>{}
+        },
+        async signIn(){sessionStorage.setItem('mock-session','1');observe(user)},
+        async signOut(){sessionStorage.removeItem('mock-session');observe(null)}
+      }
+    }
+  `,
+    }),
+  )
+  await page.route('**/api/status', (r) => {
+    if (r.request().method() === 'GET')
+      return r.fulfill({
+        json: {
+          configured: true,
+          firebase: {
+            projectId: 'demo-minary',
+            authDomain: 'demo-minary.firebaseapp.com',
+            apiKey: 'example',
+          },
+        },
+      })
+    expect(r.request().headers().authorization).toBe('Bearer firebase-test-token')
+    return r.fulfill({ status: allowed ? 200 : 403, json: { authorized: allowed } })
+  })
+  await page.reload()
+  await expect(page.locator('h1')).toBeVisible()
+}
+const login = (page: Page) => page.getByRole('button', { name: 'Se connecter avec Google' }).click()
 const errors = new WeakMap<Page, string[]>()
 test.beforeEach(async ({ page }) => {
   errors.set(page, [])
@@ -15,45 +57,49 @@ async function navigate(page: Page, name: string) {
   await expect(page.locator('h1')).toHaveText(name)
 }
 const add = (page: Page) => page.locator('.actions .primary').click()
-test('saisie hors ligne, rechargement, édition, filtre puis objectif', async ({ page, context }) => {
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready
+test.describe('Cache hors ligne', () => {
+  test.use({ serviceWorkers: 'allow' })
+  test('saisie hors ligne, rechargement, édition, filtre puis objectif', async ({ page, context }) => {
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready
+    })
+    await context.setOffline(true)
+    await page.reload()
+    await add(page)
+    const dialog = page.locator('dialog')
+    await dialog.getByLabel('Champion', { exact: true }).fill('Jinx')
+    await dialog.getByLabel('Coller des statistiques').fill('Victoire 10/0/12 225 CS 31:45 +23 LP')
+    await dialog.getByText('Appliquer les valeurs reconnues').click()
+    await dialog.getByLabel('Note personnelle 8', { exact: true }).click()
+    await dialog.getByText('Bon farm').click()
+    await dialog.getByLabel('Commentaire').fill('Exemple local')
+    await dialog.getByText('Enregistrer', { exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+    await page.reload()
+    await navigate(page, 'Historique')
+    await page.locator('.game summary').click()
+    await expect(page.getByText('Exemple local')).toBeVisible()
+    await expect(page.locator('.game summary')).toContainText('10 / 0 / 12')
+    await page.getByText('Modifier', { exact: true }).click()
+    await dialog.getByLabel('LP', { exact: true }).fill('0')
+    await dialog.getByText('Enregistrer', { exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.locator('.game summary')).toContainText('0 LP')
+    await page.getByLabel('File', { exact: true }).selectOption('440')
+    await expect(page.locator('.game')).toHaveCount(0)
+    await page.getByLabel('File', { exact: true }).selectOption('420')
+    await navigate(page, 'Objectifs')
+    await page.getByText('Créer un objectif').click()
+    await page.getByLabel('Cible').fill('20')
+    await page.getByText('Enregistrer l’objectif').click()
+    await expect(page.getByText('1 / 20')).toBeVisible()
   })
-  await context.setOffline(true)
-  await page.reload()
-  await add(page)
-  const dialog = page.locator('dialog')
-  await dialog.getByLabel('Champion', { exact: true }).fill('Jinx')
-  await dialog.getByLabel('Coller des statistiques').fill('Victoire 10/0/12 225 CS 31:45 +23 LP')
-  await dialog.getByText('Appliquer les valeurs reconnues').click()
-  await dialog.getByLabel('Note personnelle 8', { exact: true }).click()
-  await dialog.getByText('Bon farm').click()
-  await dialog.getByLabel('Commentaire').fill('Exemple local')
-  await dialog.getByText('Enregistrer', { exact: true }).click()
-  await expect(dialog).toHaveCount(0)
-  await page.reload()
-  await navigate(page, 'Historique')
-  await page.locator('.game summary').click()
-  await expect(page.getByText('Exemple local')).toBeVisible()
-  await expect(page.locator('.game summary')).toContainText('10 / 0 / 12')
-  await page.getByText('Modifier', { exact: true }).click()
-  await dialog.getByLabel('LP', { exact: true }).fill('0')
-  await dialog.getByText('Enregistrer', { exact: true }).click()
-  await expect(dialog).toHaveCount(0)
-  await expect(page.locator('.game summary')).toContainText('0 LP')
-  await page.getByLabel('File', { exact: true }).selectOption('440')
-  await expect(page.locator('.game')).toHaveCount(0)
-  await page.getByLabel('File', { exact: true }).selectOption('420')
-  await navigate(page, 'Objectifs')
-  await page.getByText('Créer un objectif').click()
-  await page.getByLabel('Cible').fill('20')
-  await page.getByText('Enregistrer l’objectif').click()
-  await expect(page.getByText('1 / 20')).toBeVisible()
 })
 test('synchronisation simulée puis débrief et seconde synchro sans doublon', async ({ page }) => {
   const requests: string[] = []
-  await page.route('**/api/status', (r) => r.fulfill({ json: { configured: true } }))
+  await mockGoogle(page)
   await page.route('**/api/sync', (r) => {
+    expect(r.request().headers().authorization).toBe('Bearer firebase-test-token')
     requests.push(r.request().postData()!)
     return r.fulfill({
       json: {
@@ -82,8 +128,7 @@ test('synchronisation simulée puis débrief et seconde synchro sans doublon', a
   await page.getByLabel('Nom Riot').fill('Mon nom')
   await page.getByLabel('Tagline').fill('EUW')
   await page.getByText('Enregistrer et synchroniser').click()
-  await page.getByLabel('Code de synchronisation').fill('mon-code-test-321')
-  await page.locator('dialog .primary').click()
+  await login(page)
   await page.getByText('Débriefer · Ashe').click()
   await page.getByLabel('Note personnelle 9', { exact: true }).click()
   await page.getByLabel('Commentaire').fill('privé')
@@ -266,7 +311,7 @@ test('quota temporaire puis reprise et rapprochement avec une saisie locale', as
   await dialog.getByText('Enregistrer', { exact: true }).click()
   await expect(dialog).toHaveCount(0)
   let calls = 0
-  await page.route('**/api/status', (r) => r.fulfill({ json: { configured: true } }))
+  await mockGoogle(page)
   await page.route('**/api/sync', (r) => {
     if (++calls === 1)
       return r.fulfill({ status: 429, headers: { 'Retry-After': '1' }, json: { error: 'quota' } })
@@ -297,8 +342,7 @@ test('quota temporaire puis reprise et rapprochement avec une saisie locale', as
   await page.getByLabel('Nom Riot').fill('Mon nom')
   await page.getByLabel('Tagline').fill('EUW')
   await page.getByText('Enregistrer et synchroniser').click()
-  await page.getByLabel('Code de synchronisation').fill('mon-code-test-321')
-  await page.locator('dialog .primary').click()
+  await login(page)
   await dialog.locator('select').selectOption({ index: 1 })
   await page.getByText('Confirmer l’import').click()
   await expect(dialog).toHaveCount(0)
@@ -309,15 +353,16 @@ test('quota temporaire puis reprise et rapprochement avec une saisie locale', as
   await expect(page.locator('.game summary')).toContainText('5 / 0 / 7')
 })
 
-test('sans configuration Riot, aucun code n’est envoyé et le mode manuel reste accessible', async ({
+test('sans configuration Firebase, aucun accès Google et le mode manuel reste accessible', async ({
   page,
 }) => {
   await page.locator('.hero .primary').click()
   await page.getByLabel('Nom Riot').fill('Testeur')
   await page.getByLabel('Tagline').fill('EUW')
   await page.getByText('Enregistrer et synchroniser').click()
-  await expect(page.getByText(/Serveur Riot absent/)).toBeVisible()
-  await expect(page.getByLabel('Code de synchronisation')).toBeDisabled()
+  await expect(page.getByText(/Connexion Google non configurée/)).toBeVisible()
+  await expect(page.locator('input[type=password]')).toHaveCount(0)
+  await expect(page.getByText('Se connecter avec Google')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await add(page)
   await expect(page.getByLabel('Champion', { exact: true })).toBeVisible()
@@ -347,7 +392,7 @@ test('rattrapage des anciennes parties après une première synchro sans doublon
     ts: now - 10 * 86400000,
     champion: 'Jinx',
   }
-  await page.route('**/api/status', (r) => r.fulfill({ json: { configured: true } }))
+  await mockGoogle(page)
   await page.route('**/api/sync', async (r) => {
     const input = JSON.parse(r.request().postData()!)
     calls.push(input)
@@ -367,8 +412,7 @@ test('rattrapage des anciennes parties après une première synchro sans doublon
   await page.getByLabel('Tagline').fill('EUW')
   await page.getByLabel('Premier import').selectOption('1')
   await page.getByText('Enregistrer et synchroniser').click()
-  await page.getByLabel('Code de synchronisation').fill('mock-code-123456')
-  await page.locator('dialog .primary').click()
+  await login(page)
   await page.getByText('Débriefer · Ashe').click()
   await page.getByLabel('Note personnelle 9', { exact: true }).click()
   await page.getByText('Enregistrer', { exact: true }).click()
@@ -405,7 +449,7 @@ test('fiche match : classement, MVP/ACE, cache de chronologie, ancien journal in
     spells: [4, 7],
   }))
   let detailCalls = 0
-  await page.route('**/api/status', (r) => r.fulfill({ json: { configured: true } }))
+  await mockGoogle(page)
   await page.route('**/api/sync', (r) =>
     r.fulfill({
       json: {
@@ -432,6 +476,7 @@ test('fiche match : classement, MVP/ACE, cache de chronologie, ancien journal in
     }),
   )
   await page.route('**/api/detail', (r) => {
+    expect(r.request().headers().authorization).toBe('Bearer firebase-test-token')
     detailCalls++
     return r.fulfill({
       json: {
@@ -450,8 +495,7 @@ test('fiche match : classement, MVP/ACE, cache de chronologie, ancien journal in
   await page.getByLabel('Nom Riot').fill('Testeur')
   await page.getByLabel('Tagline').fill('EUW')
   await page.getByText('Enregistrer et synchroniser').click()
-  await page.getByLabel('Code de synchronisation').fill('mon-code-test-321')
-  await page.locator('dialog .primary').click()
+  await login(page)
   await page.getByText('Débriefer · Champion0').click()
   await expect(page.getByLabel('Tilt 0', { exact: true })).toHaveCount(0)
   await page.getByLabel('Note personnelle 9', { exact: true }).click()
@@ -634,7 +678,7 @@ test.describe('catalogue Data Dragon simulé', () => {
       spells: [],
       runes: [8008, 9101, 9104, 8014, 8345, 8304, 5001, 5008, 5005],
     }))
-    await page.route('**/api/status', (r) => r.fulfill({ json: { configured: true } }))
+    await mockGoogle(page)
     await page.route('**/api/sync', (r) =>
       r.fulfill({
         json: {
@@ -667,8 +711,7 @@ test.describe('catalogue Data Dragon simulé', () => {
     await page.getByLabel('Nom Riot').fill('Testeur')
     await page.getByLabel('Tagline').fill('EUW')
     await page.getByText('Enregistrer et synchroniser').click()
-    await page.getByLabel('Code de synchronisation').fill('mon-code-test-321')
-    await page.locator('dialog .primary').click()
+    await login(page)
     await expect(page.getByText('Débriefer · Yone')).toBeVisible()
     await navigate(page, 'Historique')
     await page.locator('.game summary').click()
@@ -703,4 +746,94 @@ test.describe('catalogue Data Dragon simulé', () => {
       await expect(detail.locator('.lineups .portrait').first()).toBeVisible()
     }
   })
+})
+
+test('refus Google sans envoi à Riot et déconnexion sans perte du journal', async ({ page }) => {
+  await page.evaluate(() => sessionStorage.setItem('sync-code', 'obsolete'))
+  await mockGoogle(page, false)
+  expect(await page.evaluate(() => sessionStorage.getItem('sync-code'))).toBeNull()
+  let calls = 0
+  await page.route(/\/api\/(sync|detail)$/, (r) => {
+    calls++
+    return r.fulfill({ status: 401 })
+  })
+  await add(page)
+  const form = page.locator('dialog')
+  await form.getByLabel('Champion', { exact: true }).fill('Yone')
+  await form.getByLabel('LP', { exact: true }).fill('13')
+  await form.getByLabel('Commentaire').fill('Note conservée après déconnexion')
+  await form.getByLabel('Note personnelle 8', { exact: true }).click()
+  await form.getByText('Enregistrer', { exact: true }).click()
+  await expect(form).toHaveCount(0)
+  await page.getByLabel('Synchroniser', { exact: true }).click()
+  await form.getByLabel('Nom Riot').fill('Testeur')
+  await form.getByLabel('Tagline').fill('EUW')
+  await form.getByText('Enregistrer et synchroniser').click()
+  await login(page)
+  await expect(form.getByText(/Ce compte Google n’est pas autorisé/)).toBeVisible()
+  await form.getByText('Se déconnecter').click()
+  await expect(form.getByText('Se connecter avec Google')).toBeVisible()
+  await page.reload()
+  await navigate(page, 'Historique')
+  await page.locator('.game summary').click()
+  await expect(page.locator('.game summary')).toContainText('13 LP')
+  await expect(page.locator('.game summary')).toContainText('Perso 8/10')
+  await expect(page.getByText('Note conservée après déconnexion')).toBeVisible()
+  expect(calls).toBe(0)
+})
+
+test('renouvellement unique du jeton et déconnexion Google dans les paramètres', async ({ page }) => {
+  await mockGoogle(page)
+  const headers: string[] = []
+  await page.route('**/api/sync', (r) => {
+    headers.push(r.request().headers().authorization)
+    if (headers.length === 1) return r.fulfill({ status: 401, json: { error: 'expiré' } })
+    return r.fulfill({ json: { puuid: 'p', ids: [], ts: Date.now(), games: [], more: false } })
+  })
+  await page.locator('.hero .primary').click()
+  await page.getByLabel('Nom Riot').fill('Testeur')
+  await page.getByLabel('Tagline').fill('EUW')
+  await page.getByText('Enregistrer et synchroniser').click()
+  await login(page)
+  await expect(page.getByLabel('Résultat de la synchronisation Riot')).toContainText(
+    'Aucune partie trouvée',
+  )
+  expect(headers).toEqual(['Bearer firebase-test-token', 'Bearer renewed-token'])
+  await navigate(page, 'Paramètres')
+  await page.getByText('Se déconnecter').click()
+  await page.getByLabel('Synchroniser', { exact: true }).click()
+  await expect(page.locator('dialog').getByText('Se connecter avec Google')).toBeVisible()
+  expect(headers.length).toBe(2)
+})
+
+test('synchronisation automatique uniquement après restauration de la session autorisée', async ({
+  page,
+}) => {
+  await mockGoogle(page)
+  let calls = 0
+  await page.route('**/api/sync', (r) => {
+    expect(r.request().headers().authorization).toBe('Bearer firebase-test-token')
+    calls++
+    return r.fulfill({ json: { puuid: 'p', ids: [], ts: Date.now(), games: [], more: false } })
+  })
+  await page.locator('.hero .primary').click()
+  await page.getByLabel('Nom Riot').fill('Testeur')
+  await page.getByLabel('Tagline').fill('EUW')
+  await page.getByLabel(/Synchroniser à l’ouverture/).check()
+  await page.getByText('Enregistrer et synchroniser').click()
+  await login(page)
+  const report = page.getByLabel('Résultat de la synchronisation Riot')
+  await expect(report).toContainText('Aucune partie trouvée')
+  expect(calls).toBe(1)
+  await page.reload()
+  await expect(report).toContainText('Aucune partie trouvée')
+  expect(calls).toBe(2)
+  await navigate(page, 'Paramètres')
+  await page.getByText('Se déconnecter').click()
+  await expect(page.getByText('Se connecter avec Google')).toBeVisible()
+  await page.reload()
+  await navigate(page, 'Paramètres')
+  await expect(page.getByText('Se connecter avec Google')).toBeVisible()
+  await expect(page.locator('dialog')).toHaveCount(0)
+  expect(calls).toBe(2)
 })

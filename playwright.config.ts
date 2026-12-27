@@ -18,6 +18,13 @@ export default defineConfig({
   webServer: {
     command: 'npm start',
     url: baseURL,
-    env: { PORT: '4189', HOST: '127.0.0.1', RIOT_API_KEY: '', SYNC_PASSWORD: '' },
+    env: {
+      PORT: '4189',
+      HOST: '127.0.0.1',
+      RIOT_API_KEY: '',
+      FIREBASE_ALLOWED_UID: '',
+      FIREBASE_PROJECT_ID: '',
+      FIREBASE_WEB_API_KEY: '',
+    },
   },
 })
