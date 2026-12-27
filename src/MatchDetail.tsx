@@ -10,7 +10,7 @@ import {
   Tooltip,
   Legend,
 } from 'recharts'
-import { Dialog, Portrait, GearIcon, useTracker, Spinner } from './ui'
+import { Dialog, Portrait, GearIcon, visibleRunes, useTracker, Spinner } from './ui'
 import {
   detailSchema,
   duration,
@@ -85,9 +85,11 @@ function Players({ data, g }: { data: MatchDetail; g: Game }) {
             {p.spells.map((id, i) => (
               <GearIcon key={'s' + i} kind="spells" id={id} />
             ))}
-            {p.runes.slice(0, 2).map((id, i) => (
-              <GearIcon key={'r' + i} kind="runes" id={id} />
-            ))}
+            {visibleRunes(p.runes)
+              .slice(0, 2)
+              .map((id, i) => (
+                <GearIcon key={'r' + i} kind="runes" id={id} />
+              ))}
           </div>
         </td>
         <td className="playerRating">

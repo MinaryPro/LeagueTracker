@@ -1,6 +1,14 @@
 const prefix = 'minary:' + self.registration.scope + ':'
 const key = prefix + VERSION
-self.addEventListener('install', (e) => e.waitUntil(caches.open(key).then((c) => c.addAll(FILES))))
+// Activate only after every shell asset is cached. Existing tabs retain their unsaved form.
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(key)
+      .then((c) => c.addAll(FILES))
+      .then(() => self.skipWaiting()),
+  )
+})
 self.addEventListener('activate', (e) =>
   e.waitUntil(
     (async () => {
@@ -19,6 +27,15 @@ self.addEventListener('fetch', (e) => {
   if (!shell.has(url.href)) return
   e.respondWith(
     (async () => {
+      // A regular reload should pick up the current HTML even with another tab open.
+      if (e.request.mode === 'navigate') {
+        try {
+          const online = await fetch(e.request, { cache: 'no-cache' })
+          if (online.ok) return online
+        } catch {
+          /* Offline navigation uses the last complete shell. */
+        }
+      }
       const cache = await caches.open(key)
       return (await cache.match(e.request, { ignoreSearch: true })) || fetch(e.request)
     })(),

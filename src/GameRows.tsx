@@ -4,7 +4,7 @@ import { useTracker, Portrait, GearStrip, Empty } from './ui'
 import { type Game, date, clock, queues, signed, duration, csMin, kdaText, results, day } from './model'
 import { myMatchRank } from './matchScore'
 import { fmt, stats, pct } from './stats'
-import { Matchup, Rating, Loadout, MatchStats } from './MatchVisuals'
+import { Matchup, Loadout, MatchStats } from './MatchVisuals'
 import './game-history.css'
 
 function Lineups({ g }: { g: Game }) {
@@ -55,18 +55,17 @@ function Details({ g }: { g: Game }) {
                 : 'LP saisis'}
         </span>
       </div>
-      <div className="duelRating">
-        <Matchup g={g} />
-        <Rating g={g} />
-        {!g.roster && g.matchId && g.result !== 'remake' && (
-          <small>Ouvre la fiche pour charger le classement Minary.</small>
-        )}
-      </div>
-      <MatchStats g={g} />
-      <div className="gearLine">
-        <Loadout g={g} />
-        <Lineups g={g} />
-      </div>
+      <section className="matchComparison" aria-label="Comparaison du match">
+        <div className="compareHeader">
+          <Matchup g={g} portraitsOnly />
+          <Lineups g={g} />
+        </div>
+        <MatchStats g={g} />
+      </section>
+      {!g.roster && g.matchId && g.result !== 'remake' && (
+        <small>Ouvre la fiche pour charger les dix joueurs.</small>
+      )}
+      <Loadout g={g} />
       {!!tags.length && (
         <div className="gameTags">
           {tags.map((t) => (
@@ -142,12 +141,16 @@ function GameRow({ g }: { g: Game }) {
             {score ? (
               <>
                 <b title="Place et note Minary">
-                  <span>#{score.rank}</span> {fmt(score.score)}
+                  <span className="summaryRank">#{score.rank}</span>{' '}
+                  <strong className="summaryScore">{fmt(score.score)}</strong>
                   <small>/10</small>
                 </b>
+                {g.placement != null && (
+                  <small className="manualRank">Place saisie #{g.placement}</small>
+                )}
                 {score.award ? (
                   <span className={'award ' + score.award.toLowerCase()}>{score.award}</span>
-                ) : (
+                ) : g.placement != null ? null : (
                   <small>Minary</small>
                 )}
               </>

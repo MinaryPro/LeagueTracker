@@ -82,3 +82,49 @@ export function lane(g: Game) {
     support: g.matchup2 ?? find(false, other),
   }
 }
+
+// Individual metrics use the selected opponent, including any manual lane correction.
+// Team KDA and participation require the full team, unless its totals were recorded.
+export function duelStats(g: Game) {
+  const me = g.roster?.find((p) => p.self)
+  const { opponent } = lane(g)
+  const normalize = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '')
+  const enemies = me ? g.roster?.filter((p) => p.team !== me.team) : undefined
+  const rival = opponent
+    ? enemies?.find((p) => normalize(p.champion) === normalize(opponent))
+    : undefined
+  const allies = me ? g.roster?.filter((p) => p.team === me.team) : undefined
+  const total = (players: MatchPlayer[] | undefined, stat: 'k' | 'd' | 'a') =>
+    players?.length === 5 ? players.reduce((sum, p) => sum + p[stat], 0) : undefined
+  const team = (k?: number, d?: number, a?: number) => ({
+    kills: k,
+    totals: [k, d, a].some((n) => n != null) ? [k, d, a].map((n) => n ?? '–').join(' / ') : undefined,
+    ratio: k != null && a != null && d != null ? (k + a) / Math.max(d, 1) : undefined,
+  })
+  const ownTeam = team(
+    g.tk ?? total(allies, 'k'),
+    g.td ?? total(allies, 'd'),
+    g.ta ?? total(allies, 'a'),
+  )
+  const otherTeam = team(total(enemies, 'k'), total(enemies, 'd'), total(enemies, 'a'))
+  const participation = (kills?: number, k?: number, a?: number) =>
+    kills && k != null && a != null ? Math.round(((k + a) * 100) / kills) : undefined
+  return {
+    ownTeam,
+    otherTeam,
+    player: {
+      kp: participation(ownTeam.kills, g.k ?? me?.k, g.a ?? me?.a),
+      cs: g.cs ?? me?.cs,
+      vision: g.vision ?? me?.vision,
+      damage: g.dmg ?? (me?.damage == null ? undefined : me.damage / 1000),
+      gold: g.gold ?? me?.gold,
+    },
+    rival: rival && {
+      kp: participation(otherTeam.kills, rival.k, rival.a),
+      cs: rival.cs,
+      vision: rival.vision,
+      damage: rival.damage == null ? undefined : rival.damage / 1000,
+      gold: rival.gold,
+    },
+  }
+}

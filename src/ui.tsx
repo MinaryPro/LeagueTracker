@@ -1,13 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  Heart,
-  HeartPulse,
-  Shield,
-  ShieldPlus,
-  Swords as Blades,
-  Timer,
-  Footprints,
-  ShieldCheck,
   Zap,
   Diamond,
   Package,
@@ -378,25 +370,13 @@ export function Portrait({ name }: { name: string }) {
   )
 }
 
-// Stat shards aren't part of Data Dragon's runesReforged catalogue.
-const shards: Record<number, [string, typeof Heart]> = {
-  5001: ['PV par niveau', HeartPulse],
-  5002: ['Armure', Shield],
-  5003: ['Résistance magique', ShieldPlus],
-  5005: ['Vitesse d’attaque', Zap],
-  5007: ['Accélération de compétence', Timer],
-  5008: ['Force adaptative', Blades],
-  5010: ['Vitesse de déplacement', Footprints],
-  5011: ['PV', Heart],
-  5013: ['Ténacité et résistance aux ralentissements', ShieldCheck],
-}
+// Keep Riot stat shards in the saved game but out of the rune strip.
+export const visibleRunes = (ids: number[]) => ids.filter((id) => id > 0 && (id < 5000 || id >= 6000))
 export function GearIcon({ kind, id }: { kind: 'items' | 'spells' | 'runes'; id: number }) {
   const d = useContext(DragonContext)
   const [failed, setFailed] = useState('')
-  const shard = kind === 'runes' ? shards[id] : undefined
-  const name =
-    d[kind][id] || shard?.[0] || { items: 'Objet', spells: 'Sort', runes: 'Rune' }[kind] + ' ' + id
-  const Icon = shard?.[1] ?? { items: Package, spells: Zap, runes: Diamond }[kind]
+  const name = d[kind][id] || { items: 'Objet', spells: 'Sort', runes: 'Rune' }[kind]
+  const Icon = { items: Package, spells: Zap, runes: Diamond }[kind]
   const path =
     kind === 'items'
       ? d.version && 'cdn/' + d.version + '/img/item/' + id + '.png'
@@ -404,12 +384,7 @@ export function GearIcon({ kind, id }: { kind: 'items' | 'spells' | 'runes'; id:
         ? d.spellIcons[id] && 'cdn/' + d.version + '/img/spell/' + d.spellIcons[id]
         : d.runeIcons[id] && 'cdn/img/' + d.runeIcons[id]
   return (
-    <span
-      className={'gearIcon ' + kind + (shard ? ' shard' : '')}
-      title={name}
-      role="img"
-      aria-label={name}
-    >
+    <span className={'gearIcon ' + kind} title={name} role="img" aria-label={name}>
       {path && failed !== path ? (
         <img
           crossOrigin="anonymous"
@@ -437,7 +412,11 @@ export function GearStrip({
         <GearIcon key={'i' + i} kind="items" id={id} />
       ))}
       {!compact && g.spells?.map((id, i) => <GearIcon key={'s' + i} kind="spells" id={id} />)}
-      {!compact && g.runes?.slice(0, 2).map((id, i) => <GearIcon key={'r' + i} kind="runes" id={id} />)}
+      {!compact &&
+        g.runes &&
+        visibleRunes(g.runes)
+          .slice(0, 2)
+          .map((id, i) => <GearIcon key={'r' + i} kind="runes" id={id} />)}
     </span>
   )
 }

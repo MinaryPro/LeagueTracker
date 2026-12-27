@@ -1,9 +1,8 @@
 import { Coins, Crosshair, Eye, Flame, Swords, Wheat, Users, Trophy, Star } from 'lucide-react'
 import type { Game } from './model'
-import { kp } from './model'
-import { lane, myMatchRank } from './matchScore'
+import { duelStats, lane, myMatchRank } from './matchScore'
 import { fmt, pct } from './stats'
-import { GearIcon, Portrait } from './ui'
+import { GearIcon, Portrait, visibleRunes } from './ui'
 
 export function Pick({ name }: { name: string }) {
   return (
@@ -14,22 +13,26 @@ export function Pick({ name }: { name: string }) {
   )
 }
 
-export function Matchup({ g }: { g: Game }) {
+export function Matchup({ g, portraitsOnly = false }: { g: Game; portraitsOnly?: boolean }) {
   const { partner, opponent, support } = lane(g)
+  const Champion = portraitsOnly ? Portrait : Pick
   return (
-    <div className="laneDuel" aria-label="Matchup">
+    <div className="laneDuel" role="group" aria-label="Matchup">
       <div>
-        <Pick name={g.champion} />
-        {partner && <Pick name={partner} />}
+        <Champion name={g.champion} />
+        {partner && <Champion name={partner} />}
       </div>
-      <span className="versus">
-        <Swords />
-        VS
-      </span>
-      <div>
-        {opponent ? <Pick name={opponent} /> : <small>Adversaire inconnu</small>}
-        {support && <Pick name={support} />}
-      </div>
+      {(opponent || support) && (
+        <>
+          <span className="versus" aria-label="contre">
+            <Swords aria-hidden="true" />
+          </span>
+          <div>
+            {opponent && <Champion name={opponent} />}
+            {support && <Champion name={support} />}
+          </div>
+        </>
+      )}
     </div>
   )
 }
@@ -71,7 +74,8 @@ export function Loadout({ g }: { g: Game }) {
   return (
     <div className="loadout">
       {(['items', 'spells', 'runes'] as const).map((kind, i) => {
-        const ids = g[kind]?.length ? g[kind] : own?.[kind]
+        const raw = g[kind]?.length ? g[kind] : own?.[kind]
+        const ids = kind === 'runes' && raw ? visibleRunes(raw) : raw
         if (!ids?.length) return null
         return (
           <div key={kind}>
@@ -88,36 +92,93 @@ export function Loadout({ g }: { g: Game }) {
   )
 }
 
+const measures = [
+  {
+    key: 'kp',
+    icon: Crosshair,
+    label: 'KP',
+    title: 'Participation aux éliminations de son équipe',
+    format: pct,
+  },
+  { key: 'vision', icon: Eye, label: 'Vision', title: 'Score de vision', format: fmt },
+  { key: 'cs', icon: Wheat, label: 'CS', title: 'Sbires et monstres tués', format: fmt },
+  {
+    key: 'damage',
+    icon: Flame,
+    label: 'Dégâts',
+    title: 'Dégâts aux champions en milliers',
+    format: (n?: number) => (n == null ? '—' : fmt(n) + ' k'),
+  },
+  { key: 'gold', icon: Coins, label: 'Or', title: 'Or gagné', format: fmt },
+] as const
+
 export function MatchStats({ g }: { g: Game }) {
-  const me = g.roster?.find((x) => x.self)
-  const allies = g.roster?.filter((x) => x.team === me?.team)
-  const sum = (field: 'k' | 'd' | 'a') =>
-    allies?.length === 5 ? allies.reduce((n, x) => n + x[field], 0) : undefined
-  const tk = g.tk ?? sum('k')
-  const damage = g.dmg ?? (me?.damage == null ? undefined : me.damage / 1000)
-  const stats = [
+  const { player, rival, ownTeam, otherTeam } = duelStats(g)
+  const metrics = [
     {
+      label: 'KDA équipe',
       icon: Users,
-      label: 'Équipe',
-      value: [tk, g.td ?? sum('d'), g.ta ?? sum('a')].map((v) => v ?? '–').join(' / '),
+      title: 'Éliminations / morts / assists de chaque équipe. Les barres comparent les ratios KDA.',
+      left: ownTeam.ratio,
+      right: otherTeam.ratio,
+      leftText: ownTeam.totals,
+      rightText: otherTeam.totals,
+      percent: false,
     },
-    { icon: Crosshair, label: 'KP', value: pct(kp({ ...g, tk, k: g.k ?? me?.k, a: g.a ?? me?.a })) },
-    { icon: Wheat, label: 'CS', value: g.cs ?? me?.cs ?? '—' },
-    { icon: Flame, label: 'Dégâts', value: damage == null ? '—' : fmt(damage) + ' k' },
-    { icon: Coins, label: 'Or', value: fmt(g.gold ?? me?.gold) },
-    { icon: Eye, label: 'Vision', value: g.vision ?? me?.vision ?? '—' },
-  ]
+    ...measures.map(({ key, format, ...measure }) => ({
+      ...measure,
+      left: player[key],
+      right: rival?.[key],
+      leftText: format(player[key]),
+      rightText: format(rival?.[key]),
+      percent: key === 'kp',
+    })),
+  ].filter(
+    (m) =>
+      m.left != null ||
+      m.right != null ||
+      (m.leftText && m.leftText !== '—') ||
+      (m.rightText && m.rightText !== '—'),
+  )
+  if (!metrics.length) return null
+  const compare = !!(rival || otherTeam.totals)
   return (
-    <div className="matchNumbers">
-      {stats.map(({ icon: Icon, label, value }) => (
-        <div key={label}>
-          <small>
-            <Icon aria-hidden="true" />
-            {label}
-          </small>
-          <b>{value}</b>
-        </div>
-      ))}
+    <div className={'matchNumbers' + (compare ? ' paired' : ' unpaired')}>
+      {metrics.map(({ label, icon: Icon, title, left, right, leftText, rightText, percent }) => {
+        const max = percent ? 100 : Math.max(left ?? 0, right ?? 0)
+        const width = (v: number) => Math.max(0, Math.min(100, max ? (v * 100) / max : 0)) + '%'
+        const track = (v?: number) => (
+          <span className="duelTrack" aria-hidden="true">
+            {v != null && (percent || (left != null && right != null)) && (
+              <i style={{ width: width(v) }} />
+            )}
+          </span>
+        )
+        return (
+          <div
+            className="duelMetric"
+            key={label}
+            title={title}
+            role="img"
+            aria-label={
+              label + ' · ' + (leftText ?? '—') + (compare ? ' contre ' + (rightText ?? '—') : '')
+            }
+          >
+            <b>{leftText ?? '—'}</b>
+            {track(left)}
+            <small>
+              <Icon aria-hidden="true" />
+              {label}
+            </small>
+            {compare && (
+              <>
+                {track(right)}
+                <b>{rightText ?? '—'}</b>
+              </>
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 }

@@ -233,3 +233,20 @@ test('note et place Minary indépendantes du débrief et des corrections manuell
   assert.equal(myMatchRank({ ...g, roster: g.roster!.map((p) => ({ ...p, self: false })) }), undefined)
   assert.deepEqual(g, initial)
 })
+
+test('graphiques du duel, unités, zéros, vis-à-vis corrigé et données incomplètes', async () => {
+  const { duelStats } = await import('../src/matchScore.ts')
+  const { demoState } = await import('../src/demo.ts')
+  const g = demoState().profiles[0].games[0]
+  const original = structuredClone(g)
+  const values = duelStats({ ...g, vision: 0, cs: 0, dmg: 0, gold: 0, k: 0, a: 0 })
+  assert.deepEqual(values.player, { kp: 0, vision: 0, cs: 0, damage: 0, gold: 0 })
+  assert.equal(values.rival?.damage, g.roster![8].damage! / 1000)
+  assert.equal(duelStats({ ...g, matchup: 'Lux' }).rival?.vision, g.roster![9].vision)
+  assert.equal(duelStats({ ...g, matchup: 'Non identifié' }).rival, undefined)
+  const manual = duelStats({ ...game, roster: undefined, tk: 0 })
+  assert.equal(manual.player.kp, undefined)
+  assert.equal(manual.ownTeam.ratio, undefined)
+  assert.equal(manual.rival, undefined)
+  assert.deepEqual(g, original)
+})

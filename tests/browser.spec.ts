@@ -127,15 +127,16 @@ test('synchronisation simulée puis débrief et seconde synchro sans doublon', a
   const rank = await page.locator('.myPlayer .playerPlace').innerText()
   const score = await page.locator('dialog .autoScore b').innerText()
   await page.getByLabel('Fermer', { exact: true }).click()
-  await expect(page.locator('.gameDetail .autoScore b')).toHaveText(score)
-  await expect(page.locator('.gameDetail .autoRank b')).toHaveText(rank + '/10')
+  await expect(page.locator('.game summary .rowRank')).toContainText(score)
+  await expect(page.locator('.game summary .summaryRank')).toHaveText(rank)
   await page.reload()
   await navigate(page, 'Historique')
   await page.locator('.game summary').click()
-  await expect(page.locator('.gameDetail .autoScore b')).toHaveText(score)
-  await expect(page.locator('.gameDetail .autoRank b')).toHaveText(rank + '/10')
+  await expect(page.locator('.game summary .rowRank')).toContainText(score)
+  await expect(page.locator('.game summary .summaryRank')).toHaveText(rank)
   await expect(page.locator('.gameDetail')).toContainText('privé')
-  await expect(page.locator('.gameDetail')).toContainText('9/10')
+  await expect(page.locator('.game summary')).toContainText('Perso 9/10')
+  await expect(page.locator('.gameDetail')).not.toContainText('/10')
   await page.getByText('Modifier', { exact: true }).click()
   await expect(page.locator('dialog .autoScore b')).toHaveText(score)
   await expect(page.getByLabel('Place manuelle')).toHaveAttribute('placeholder', 'Auto · ' + rank)
@@ -147,8 +148,8 @@ test('synchronisation simulée puis débrief et seconde synchro sans doublon', a
   await page.getByLabel('Place manuelle').fill('6')
   await page.keyboard.press('Control+Enter')
   await expect(page.locator('dialog')).toHaveCount(0)
-  await expect(page.locator('.gameDetail')).toContainText('Place saisie #6')
-  await expect(page.locator('.gameDetail .autoScore b')).toHaveText(score)
+  await expect(page.locator('.game summary')).toContainText('Place saisie #6')
+  await expect(page.locator('.game summary .rowRank')).toContainText(score)
   expect(calls).toBe(1)
 })
 test('démonstration temporaire, navigation et menus sans débordement à 375 et 1366 px', async ({
@@ -537,15 +538,16 @@ test('fiche match : classement, MVP/ACE, cache de chronologie, ancien journal in
 
 test.describe('catalogue Data Dragon simulé', () => {
   test.use({ serviceWorkers: 'block' })
-  test('portraits des duos, objets, sorts, runes et icônes de secours', async ({ page }) => {
-    const icons = ['Jinx', 'Nami', 'Caitlyn', 'Lux']
+  const icons = ['Jinx', 'Nami', 'Caitlyn', 'Lux']
+  test.beforeEach(async ({ page }) => {
+    const champions = [...icons, 'Yone', 'Taliyah']
     await page.route('https://ddragon.leagueoflegends.com/**', (r) => {
       const url = new URL(r.request().url())
       const headers = { 'Access-Control-Allow-Origin': '*' }
       const json = (data: unknown) => r.fulfill({ headers, json: data })
       if (url.pathname.endsWith('/versions.json')) return json(['15.1.1'])
       if (url.pathname.endsWith('/champion.json'))
-        return json({ data: Object.fromEntries(icons.map((id) => [id, { id, name: id }])) })
+        return json({ data: Object.fromEntries(champions.map((id) => [id, { id, name: id }])) })
       if (url.pathname.endsWith('/item.json'))
         return json({ data: { 3006: { name: 'Jambières du berzerker' } } })
       if (url.pathname.endsWith('/summoner.json'))
@@ -570,6 +572,8 @@ test.describe('catalogue Data Dragon simulé', () => {
       return r.abort()
     })
     await page.reload()
+  })
+  test('portraits des duos, objets, sorts, runes et icônes de secours', async ({ page }) => {
     await page.getByText('Voir la démo').click()
     await navigate(page, 'Historique')
     const game = page.locator('.game').first()
@@ -595,7 +599,11 @@ test.describe('catalogue Data Dragon simulé', () => {
     )
     await expect(detail.locator('.gearIcon.items svg')).toHaveCount(1)
     await expect(detail.locator('.gearIcon.spells svg')).toHaveCount(1)
-    await expect(detail.locator('.gearIcon.shard svg')).toHaveCount(3)
+    await expect(detail.locator('.gearIcon.runes')).toHaveCount(6)
+    await expect(detail.locator('.laneDuel')).toHaveText('')
+    await expect(detail).not.toContainText(/5001|5005|5008|\/10/)
+    await expect(detail.locator('.matchNumbers .duelMetric')).toHaveCount(6)
+    await expect(detail.locator('.duelTrack i')).toHaveCount(12)
     await expect
       .poll(() =>
         detail
@@ -603,9 +611,96 @@ test.describe('catalogue Data Dragon simulé', () => {
           .evaluateAll((imgs) => imgs.every((x) => (x as HTMLImageElement).naturalWidth > 0)),
       )
       .toBe(true)
-    await expect(detail.locator('.autoRank')).toBeVisible()
-    await expect(detail.locator('.autoScore')).toBeVisible()
+    await expect(detail.locator('.ratingLine')).toHaveCount(0)
+    await expect(game.locator('summary .summaryRank')).toBeVisible()
+    await expect(game.locator('summary .summaryScore')).toBeVisible()
     await navigate(page, 'Matchups')
     await expect(page.locator('.pairPics img').first()).toBeVisible()
+  })
+  test('Yone contre Taliyah, statistiques en miroir et synthèse unique', async ({ page }) => {
+    const roster = Array.from({ length: 10 }, (_, i) => ({
+      champion: i === 2 ? 'Yone' : i === 7 ? 'Taliyah' : 'Champion' + i,
+      team: i < 5 ? 100 : 200,
+      self: i === 2,
+      role: ['Top', 'Jungle', 'Mid', 'ADC', 'Support'][i % 5],
+      k: i === 2 ? 9 : i === 7 ? 10 : 6,
+      d: 5,
+      a: i === 2 ? 11 : 7,
+      vision: i === 2 ? 15 : 30,
+      cs: i === 2 ? 242 : 200,
+      gold: i === 2 ? 15235 : 11000,
+      damage: i === 2 ? 38300 : 21000,
+      items: [],
+      spells: [],
+      runes: [8008, 9101, 9104, 8014, 8345, 8304, 5001, 5008, 5005],
+    }))
+    await page.route('**/api/status', (r) => r.fulfill({ json: { configured: true } }))
+    await page.route('**/api/sync', (r) =>
+      r.fulfill({
+        json: {
+          puuid: 'p',
+          ids: ['EUW1_2345'],
+          ts: Date.now(),
+          more: false,
+          games: [
+            {
+              id: 'EUW1_2345',
+              matchId: 'EUW1_2345',
+              ts: Date.now() - 1900000,
+              queue: '420',
+              champion: 'Yone',
+              role: 'Mid',
+              result: 'win',
+              k: 9,
+              d: 5,
+              a: 11,
+              tk: 57,
+              td: 34,
+              ta: 45,
+              roster,
+            },
+          ],
+        },
+      }),
+    )
+    await page.locator('.hero .primary').click()
+    await page.getByLabel('Nom Riot').fill('Testeur')
+    await page.getByLabel('Tagline').fill('EUW')
+    await page.getByText('Enregistrer et synchroniser').click()
+    await page.getByLabel('Code de synchronisation').fill('mon-code-test-321')
+    await page.locator('dialog .primary').click()
+    await expect(page.getByText('Débriefer · Yone')).toBeVisible()
+    await navigate(page, 'Historique')
+    await page.locator('.game summary').click()
+    const detail = page.locator('.gameDetail')
+    const duel = detail.locator('.laneDuel')
+    await expect(duel).toHaveText('')
+    await expect(duel.locator('img')).toHaveCount(2)
+    for (const name of ['Yone', 'Taliyah']) {
+      const img = duel.locator('img[alt="' + name + '"]')
+      await expect(img).toHaveAttribute('src', new RegExp('/img/champion/' + name + '[.]png$'))
+      await expect
+        .poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth))
+        .toBeGreaterThan(0)
+    }
+    await expect(detail.locator('.gearIcon.runes')).toHaveCount(6)
+    await expect(detail).not.toContainText(/5001|5005|5008|\/10/)
+    const row = (name: string) => detail.locator('.duelMetric').filter({ hasText: name })
+    await expect(row('KDA équipe').locator('b').first()).toHaveText('57 / 34 / 45')
+    await expect(row('KP').locator('b').first()).toHaveText('35 %')
+    await expect(row('KP').locator('i').first()).toHaveAttribute('style', /width: 35%/)
+    await expect(row('Vision').locator('i').first()).toHaveAttribute('style', /width: 50%/)
+    await expect(row('Dégâts').locator('b')).toHaveText(['38,3 k', '21 k'])
+    await expect(row('CS').locator('b')).toHaveText(['242', '200'])
+    await expect(row('Or').locator('b').first()).toHaveText('15 235')
+    for (const width of [320, 375, 430, 540, 720, 1280]) {
+      await page.setViewportSize({ width, height: 850 })
+      expect(
+        await detail
+          .locator('.duelMetric, .compareHeader, .matchComparison, .gearStrip')
+          .evaluateAll((nodes) => nodes.every((el) => el.scrollWidth <= el.clientWidth + 1)),
+      ).toBe(true)
+      await expect(detail.locator('.lineups .portrait').first()).toBeVisible()
+    }
   })
 })
