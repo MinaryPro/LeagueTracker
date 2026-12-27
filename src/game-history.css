@@ -1,0 +1,657 @@
+/* Journal layout follows the width of its panel, including the dashboard sidebar. */
+.matchJournal {
+  container: journal / inline-size;
+  display: grid;
+  gap: 18px;
+}
+.journalDay,
+.gameMeta,
+.gameMeta span,
+.gameActions,
+.gameTags,
+.ratingLine,
+.ratingLine > span,
+.duelRating,
+.gearLine,
+.lineups,
+.lineups > div > div,
+.laneDuel,
+.laneDuel > div,
+.lanePick,
+.rowPick,
+.pairPics {
+  display: flex;
+  align-items: center;
+}
+.journalDay {
+  gap: 12px;
+  padding: 8px 0 10px;
+  font-size: 12px;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+.journalDay b {
+  color: var(--fg);
+}
+.journalDay > b {
+  text-transform: capitalize;
+  margin-right: 2px;
+  font-size: 13px;
+}
+.journalDay span:nth-child(5) {
+  margin-left: auto;
+}
+.gameCard {
+  position: relative;
+  --edge: var(--muted);
+  --shade: #1c2738;
+  --action: 0px;
+}
+.gameCard:has(.win) {
+  --edge: var(--green);
+  --shade: #113037;
+}
+.gameCard:has(.loss) {
+  --edge: var(--red);
+  --shade: #322033;
+}
+.gameCard + .gameCard {
+  margin-top: 8px;
+}
+.gameCard.hasMatch {
+  --action: 137px;
+}
+.gameCard .game {
+  background: linear-gradient(95deg, var(--shade), #131f31 42%);
+  border: 1px solid #29374d;
+  border-left: 3px solid var(--edge);
+  border-radius: 12px;
+  color: var(--fg);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.gameCard .game[open] {
+  border-color: #3a4b64;
+  border-left-color: var(--edge);
+}
+.gameCard summary {
+  display: grid;
+  align-items: center;
+  padding: 12px calc(13px + var(--action)) 12px 14px;
+  min-height: 84px;
+  gap: 10px;
+  grid-template-columns: minmax(132px, 1.35fr) 0.81fr 1fr minmax(168px, 1.6fr) 0.9fr 0.88fr 16px;
+  grid-template-areas: 'pick result kda items lp rank arrow';
+  border-radius: 10px;
+}
+.gameCard summary:hover {
+  background: #ffffff05;
+}
+.gameCard summary small {
+  font-size: 11px;
+  font-weight: 470;
+}
+.rowPick {
+  grid-area: pick;
+  gap: 10px;
+}
+.rowPick b,
+.rowPick small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.game .rowPick .portrait {
+  width: 42px;
+}
+.rowResult {
+  grid-area: result;
+  color: var(--edge);
+}
+.rowKda {
+  grid-area: kda;
+  white-space: nowrap;
+}
+.rowItems {
+  grid-area: items;
+}
+.rowLp {
+  grid-area: lp;
+}
+.rowRank {
+  grid-area: rank;
+  text-align: center;
+  white-space: nowrap;
+}
+.rowRank b span {
+  color: var(--mint);
+  margin-right: 3px;
+}
+.rowRank b small {
+  display: inline;
+}
+.game .rowRank .award {
+  margin: 2px auto 0;
+  display: table;
+  line-height: 1.3;
+}
+.rowToggle {
+  grid-area: arrow;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.game[open] .rowToggle {
+  transform: rotate(180deg);
+  color: var(--mint);
+}
+.gameMatchButton {
+  position: absolute;
+  right: 11px;
+  top: 24px;
+  padding: 6px 10px;
+  min-height: 38px;
+  gap: 6px;
+  font-size: 12px;
+  border: 1px solid #31545b;
+  background: #16303a;
+  color: var(--mint);
+}
+.gameDetail {
+  background: #0d1625;
+  display: grid;
+  gap: 14px;
+  padding: 14px 18px 16px;
+  border-radius: 0 0 10px 10px;
+  border-top: 1px solid #29374d;
+}
+.gameMeta {
+  font-size: 11px;
+  color: #a6b8cf;
+  gap: 6px 14px;
+  flex-wrap: wrap;
+}
+.gameMeta span {
+  gap: 5px;
+}
+.gameMeta svg,
+.ratingLine svg,
+.matchNumbers svg {
+  width: 14px;
+  height: 14px;
+}
+.gameMeta span:last-child {
+  margin-left: auto;
+}
+.duelRating,
+.gearLine {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 14px;
+}
+.laneDuel {
+  gap: 12px;
+  max-width: 100%;
+}
+.laneDuel > div {
+  gap: 9px;
+}
+
+.lanePick {
+  flex-direction: column;
+  gap: 4px;
+  line-height: 1.35;
+}
+.lanePick b {
+  font-size: 12px;
+  max-width: 90px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.lanePick .portrait {
+  width: 48px;
+}
+.laneDuel > div:first-child .portrait {
+  border: 2px solid #48c8b3;
+}
+.laneDuel > div:last-child .portrait {
+  border: 2px solid #e47492;
+}
+.versus {
+  color: #8093b3;
+  font:
+    700 11px Space,
+    sans-serif;
+  display: grid;
+  place-items: center;
+  gap: 2px;
+  flex: none;
+}
+.ratingLine {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ratingLine > span {
+  gap: 5px;
+}
+.ratingLine b {
+  color: var(--fg);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.ratingLine .autoScore svg,
+.ratingLine .autoScore b {
+  color: #57e7d2;
+}
+.ratingLine .autoRank svg {
+  color: #f4c572;
+}
+.ratingLine .award {
+  margin: 0;
+}
+.game .matchNumbers {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  background: #152135;
+  border: 1px solid #233249;
+  border-radius: 10px;
+  gap: 1px;
+  padding: 12px 0;
+}
+.matchNumbers > div {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  border-left: 1px solid #2b3c54;
+}
+.matchNumbers > div:first-child {
+  border: 0;
+}
+.matchNumbers small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  line-height: 1.2;
+}
+.matchNumbers svg {
+  color: #89badf;
+}
+.matchNumbers > div:nth-child(4) svg {
+  color: var(--red);
+}
+.matchNumbers > div:nth-child(5) svg {
+  color: #f2c364;
+}
+.matchNumbers > div:nth-child(6) svg {
+  color: #bb98ff;
+}
+.gearLine:empty,
+.loadout:empty,
+.gearLine:not(:has(.gearIcon, .lineups)) {
+  display: none;
+}
+.loadout {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 8px 16px;
+}
+.loadout > div {
+  display: grid;
+  gap: 4px;
+}
+.loadout small,
+.lineups small {
+  font-size: 11px;
+  color: #a6b8cf;
+}
+.loadout .gearStrip {
+  gap: 4px;
+}
+.loadout .gearIcon {
+  width: 28px;
+  height: 28px;
+}
+.gearIcon.runes {
+  border-radius: 50%;
+  background: #0b111f;
+  border-color: #554935;
+  color: #f8cc79;
+}
+.gearIcon.items {
+  color: #91d6f1;
+}
+.gearIcon.spells {
+  color: #ffdc84;
+}
+.gearIcon svg {
+  width: 64%;
+  height: 64%;
+}
+.gearIcon.shard {
+  background: #202a40;
+  color: #cfc3ff;
+  border-color: #4b476c;
+}
+.lineups {
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.lineups > div > div {
+  margin-top: 4px;
+}
+.lineups .portrait,
+.pairPics .portrait {
+  width: 30px;
+  font-size: 10px;
+  border-radius: 50%;
+  border: 2px solid #0d1625;
+}
+.lineups > div > div > span {
+  display: flex;
+}
+.lineups > div > div > span + span,
+.pairPics .portrait + .portrait {
+  margin-left: -5px;
+}
+.lineups > div:first-child small {
+  color: var(--green);
+}
+.lineups > div:last-child small {
+  color: var(--red);
+}
+.gameTags,
+.gameActions {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.gameTags span {
+  color: #b4e7e4;
+  font-size: 12px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: #1a323e;
+}
+.gameDetail p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #d0daec;
+  margin: 0;
+}
+.gameActions {
+  border-top: 1px solid #24344a;
+  padding-top: 12px;
+  justify-content: flex-end;
+}
+.gameActions button {
+  font-size: 12px;
+  min-height: 36px;
+  padding: 7px 12px;
+}
+.groupStats {
+  display: flex;
+  gap: 7px 15px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.groupStats b {
+  color: var(--fg);
+  margin-right: 4px;
+}
+.groupRow .pairPics:has(:only-child) .portrait {
+  width: 40px;
+}
+.chip .portrait {
+  width: 24px;
+  font-size: 10px;
+}
+@container journal (max-width:950px) {
+  .gameCard.hasMatch {
+    --action: 50px;
+  }
+  .gameMatchButton {
+    width: 42px;
+    min-height: 42px;
+    top: 22px;
+    padding: 0;
+    right: 9px;
+  }
+  .gameMatchButton span {
+    display: none;
+  }
+}
+@container journal (max-width:790px) {
+  .gameCard summary {
+    grid-template-columns: 1.5fr 0.85fr 1fr 0.95fr 0.86fr 16px;
+    grid-template-areas: 'pick result kda lp rank arrow';
+  }
+  .rowItems {
+    display: none;
+  }
+}
+@container journal (max-width:650px) {
+  .gameCard summary {
+    grid-template-areas: 'pick result kda arrow' 'pick lp rank arrow';
+    grid-template-columns: 1.3fr 1fr 1fr 15px;
+    gap: 4px 8px;
+    padding-left: 9px;
+    min-height: 90px;
+  }
+  .rowPick {
+    gap: 7px;
+  }
+  .rowRank {
+    text-align: left;
+  }
+  .game .rowRank .award,
+  .game .rowRank > small,
+  .rowResult small,
+  .rowLp small {
+    display: none;
+  }
+  .game .rowPick .portrait {
+    width: 34px;
+  }
+  .gameMatchButton {
+    top: 25px;
+  }
+  .rowKda small {
+    display: none;
+  }
+  .gameDetail {
+    padding: 12px;
+  }
+  .game .matchNumbers {
+    grid-template-columns: repeat(3, 1fr);
+    row-gap: 12px;
+  }
+  .matchNumbers > div:nth-child(4) {
+    border: none;
+  }
+  .laneDuel {
+    width: 100%;
+    justify-content: center;
+  }
+  .duelRating {
+    justify-content: center;
+  }
+  .ratingLine {
+    justify-content: center;
+  }
+  .gearLine {
+    align-items: flex-start;
+  }
+  .loadout {
+    gap: 8px 12px;
+  }
+  .loadout .gearIcon {
+    width: 23px;
+    height: 23px;
+  }
+  .lineups {
+    gap: 12px;
+  }
+  .lineups .portrait {
+    width: 26px;
+  }
+}
+@container journal (max-width:470px) {
+  .gameCard summary {
+    grid-template-columns: minmax(0, 1.12fr) 0.86fr 14px;
+    grid-template-areas: 'pick result arrow' 'pick kda arrow' 'lp rank rank';
+    font-size: 12px;
+    min-height: 102px;
+    gap: 4px;
+    padding-block: 10px;
+    padding-right: calc(6px + var(--action));
+  }
+  .gameCard .rowLp small {
+    display: inline;
+    margin-left: 6px;
+    font-size: 10px;
+  }
+  .gameCard .rowLp {
+    line-height: 1.3;
+  }
+  .gameCard .rowRank .award {
+    display: inline-block;
+    margin-left: 3px;
+    font-size: 9px;
+    padding: 1px 3px;
+  }
+  .gameMatchButton {
+    top: 16px;
+    right: 6px;
+  }
+  .game .rowPick .portrait {
+    width: 30px;
+  }
+  .rowPick small {
+    font-size: 10px;
+  }
+  .journalDay {
+    gap: 6px;
+    font-size: 11px;
+  }
+  .journalDay span:nth-child(5) {
+    display: none;
+  }
+  .journalDay span:last-child {
+    margin-left: auto;
+  }
+  .gameMeta {
+    gap: 6px 10px;
+  }
+  .gameMeta span:last-child {
+    margin-left: 0;
+  }
+  .gameActions button {
+    flex: 1;
+    padding: 7px 6px;
+    gap: 4px;
+  }
+  .gameActions button svg {
+    display: none;
+  }
+  .laneDuel {
+    gap: 6px;
+  }
+  .laneDuel > div {
+    gap: 4px;
+    flex: 1;
+  }
+  .lanePick {
+    flex: 1;
+  }
+  .lanePick b {
+    max-width: 100%;
+    font-size: 10px;
+  }
+  .lanePick .portrait {
+    width: min(38px, 100%);
+  }
+  .gameDetail {
+    padding: 11px 9px;
+  }
+  .matchNumbers b {
+    font-size: 12px;
+  }
+  .lineups {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+@container journal (max-width:305px) {
+  .rowPick {
+    flex-direction: column;
+    align-items: start;
+  }
+  .gameCard summary {
+    grid-template-areas: 'pick result arrow' 'pick kda arrow' 'pick lp arrow' 'rank rank rank';
+  }
+  .gameCard .rowLp small {
+    display: none;
+  }
+  .gameCard .rowRank {
+    text-align: center;
+  }
+  .gameCard .rowPick .portrait {
+    width: 24px;
+  }
+  .gameCard summary small {
+    font-size: 9px;
+  }
+  .gameDetail .loadout .gearIcon {
+    width: 20px;
+    height: 20px;
+  }
+  .lineups .portrait {
+    width: 22px;
+  }
+  .lineups {
+    gap: 3px;
+  }
+  .gameMeta span:nth-child(3) {
+    display: none;
+  }
+}
+
+@container journal (width > 790px) {
+  .gameCard .game[open] summary,
+  .gameCard .game:not(:has(.rowItems .gearIcon)) summary {
+    grid-template-columns: 1.55fr 0.96fr 1.16fr 1.12fr 1fr 16px;
+    grid-template-areas: 'pick result kda lp rank arrow';
+  }
+  .gameCard .game[open] .rowItems,
+  .gameCard .rowItems:not(:has(.gearIcon)) {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  dialog .duelRating {
+    justify-content: center;
+    gap: 8px;
+  }
+  dialog .duelRating .laneDuel {
+    width: 100%;
+    gap: 6px;
+    justify-content: center;
+  }
+  dialog .duelRating .laneDuel > div {
+    gap: 5px;
+  }
+  dialog .duelRating .lanePick b {
+    font-size: 10px;
+    max-width: clamp(44px, 14vw, 76px);
+  }
+  dialog .duelRating .portrait {
+    width: 36px;
+  }
+}

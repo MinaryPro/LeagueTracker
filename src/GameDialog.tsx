@@ -19,6 +19,8 @@ import {
 } from './model'
 import { Dialog, DragonContext, Portrait, Select, Spinner, useTracker } from './ui'
 import { parseText } from './recognize'
+import { Rating, Matchup } from './MatchVisuals'
+import { myMatchRank } from './matchScore'
 import { picture } from './Settings'
 import { fmt, pct } from './stats'
 
@@ -35,7 +37,7 @@ const labels: Partial<Record<keyof Game, string>> = {
   vision: 'Vision',
   dmg: 'Dégâts (k)',
   gold: 'Gold',
-  placement: 'Place (1 à 10)',
+  placement: 'Place manuelle',
   lp: 'LP',
   duration: 'Durée',
   result: 'Résultat',
@@ -164,6 +166,7 @@ export function GameDialog({ original, express = false }: { original?: Game; exp
       />
     </label>
   )
+  const score = myMatchRank(g)
   const num = (key: keyof Game) => (
     <label key={key}>
       {labels[key]}
@@ -173,7 +176,7 @@ export function GameDialog({ original, express = false }: { original?: Game; exp
         min={key === 'lp' ? undefined : key === 'placement' ? 1 : 0}
         max={key === 'placement' ? 10 : undefined}
         value={String(g[key] ?? '')}
-        placeholder="—"
+        placeholder={key === 'placement' && score ? 'Auto · #' + score.rank : '—'}
         onChange={(e) =>
           patch({ [key]: number(e.target.value), ...(key === 'lp' ? { estimated: false } : {}) })
         }
@@ -199,6 +202,8 @@ export function GameDialog({ original, express = false }: { original?: Game; exp
     const chosen = newTag ? [...new Set([...g.tags, newTag])] : g.tags
     const parsed = gameSchema.safeParse({
       ...g,
+      // An old match may have players supplied by the detail cache for display only.
+      roster: p.games.find((x) => x.id === g.id)?.roster,
       tags: chosen,
       lp,
       estimated: !!g.estimated && lp === original?.lp,
@@ -275,6 +280,12 @@ export function GameDialog({ original, express = false }: { original?: Game; exp
               {detail ? 'Réduire' : 'Statistiques'}
               <ChevronDown />
             </button>
+          </div>
+        )}
+        {original && (
+          <div className="duelRating">
+            <Matchup g={g} />
+            <Rating g={g} />
           </div>
         )}
         {(detail || text) && (

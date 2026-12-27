@@ -1,5 +1,25 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, X, ChevronRight, Swords, Link2, Plus, CloudOff, LoaderCircle } from 'lucide-react'
+import {
+  Heart,
+  HeartPulse,
+  Shield,
+  ShieldPlus,
+  Swords as Blades,
+  Timer,
+  Footprints,
+  ShieldCheck,
+  Zap,
+  Diamond,
+  Package,
+  ChevronDown,
+  X,
+  ChevronRight,
+  Swords,
+  Link2,
+  Plus,
+  CloudOff,
+  LoaderCircle,
+} from 'lucide-react'
 import { queues, roles, type Game, type Profile, type Queue, type State } from './model'
 import type { Sync } from './ranks'
 export type Page =
@@ -37,6 +57,7 @@ export type Tracker = {
   toggleDemo: () => void
   busy: boolean
   sync: (password?: string) => void
+  rememberTeam: (key: string, roster: NonNullable<Game['roster']>) => void
   syncResult: string
 }
 export const Context = createContext<Tracker>(null!)
@@ -286,45 +307,43 @@ export function useDataDragon() {
       const version = (await get('api/versions.json'))[0]
       if (!/^\d+\.\d+\.\d+$/.test(version)) return
       const data = (file: string) => get('cdn/' + version + '/data/fr_FR/' + file + '.json')
-      const names: Record<string, string> = {}
-      const champions: Record<string, { id: string; name: string }> = (await data('champion')).data
-      for (const c of Object.values(champions)) {
-        names[key(c.name)] = c.id
-        names[key(c.id)] = c.id
-      }
-      names.monkeyking = 'MonkeyKing'
-      names.wukong = 'MonkeyKing'
-      set((d) => ({ ...d, version, names }))
-      const [items, spells, paths] = await Promise.all([
-        data('item'),
-        data('summoner'),
-        data('runesReforged'),
-      ])
-      const runes: Record<string, string> = {},
-        runeIcons: Record<string, string> = {}
-      for (const path of paths)
-        for (const slot of path.slots)
-          for (const r of slot.runes) {
-            runes[r.id] = r.name
-            runeIcons[r.id] = r.icon
+      set((d) => ({ ...d, version }))
+      // A missing catalogue must not suppress the other images.
+      await Promise.allSettled([
+        data('champion').then((champions) => {
+          const names: Record<string, string> = {}
+          for (const c of Object.values<{ id: string; name: string }>(champions.data)) {
+            names[key(c.name)] = c.id
+            names[key(c.id)] = c.id
           }
-      set((d) => ({
-        ...d,
-        items: Object.fromEntries(
-          Object.entries<{ name: string }>(items.data).map(([k, v]) => [k, v.name]),
-        ),
-        spells: Object.fromEntries(
-          Object.values<{ key: string; name: string }>(spells.data).map((v) => [v.key, v.name]),
-        ),
-        runes,
-        runeIcons,
-        spellIcons: Object.fromEntries(
-          Object.values<{ key: string; image: { full: string } }>(spells.data).map((v) => [
-            v.key,
-            v.image.full,
-          ]),
-        ),
-      }))
+          names.monkeyking = 'MonkeyKing'
+          names.wukong = 'MonkeyKing'
+          set((d) => ({ ...d, names }))
+        }),
+        data('item').then((items) => {
+          const labels = Object.fromEntries(
+            Object.entries<{ name: string }>(items.data).map(([k, v]) => [k, v.name]),
+          )
+          set((d) => ({ ...d, items: labels }))
+        }),
+        data('summoner').then((spells) => {
+          const all = Object.values<{ key: string; name: string; image: { full: string } }>(spells.data)
+          const labels = Object.fromEntries(all.map((s) => [s.key, s.name]))
+          const spellIcons = Object.fromEntries(all.map((s) => [s.key, s.image.full]))
+          set((d) => ({ ...d, spells: labels, spellIcons }))
+        }),
+        data('runesReforged').then((paths) => {
+          const runes: Record<string, string> = {},
+            runeIcons: Record<string, string> = {}
+          for (const path of paths)
+            for (const slot of path.slots)
+              for (const r of slot.runes) {
+                runes[r.id] = r.name
+                runeIcons[r.id] = r.icon
+              }
+          set((d) => ({ ...d, runes, runeIcons }))
+        }),
+      ])
     }
     load().catch(() => {})
   }, [])
@@ -333,15 +352,24 @@ export function useDataDragon() {
 export function Portrait({ name }: { name: string }) {
   const { version, names } = useContext(DragonContext)
   const id = names[key(name)]
-  const [error, set] = useState(false)
+  const [failed, setFailed] = useState('')
+  const hue = Array.from(name).reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 0)
   return (
-    <span className="portrait">
-      {id && !error ? (
+    <span
+      className="portrait"
+      title={name}
+      style={{
+        background:
+          'linear-gradient(140deg,hsl(' + hue + ' 46% 37%),hsl(' + ((hue + 45) % 360) + ' 43% 18%))',
+      }}
+    >
+      {id && id !== failed ? (
         <img
-          alt=""
+          alt={name}
+          crossOrigin="anonymous"
           loading="lazy"
           src={base + 'cdn/' + version + '/img/champion/' + id + '.png'}
-          onError={() => set(true)}
+          onError={() => setFailed(id)}
         />
       ) : (
         name.slice(0, 2).toUpperCase()
@@ -349,24 +377,50 @@ export function Portrait({ name }: { name: string }) {
     </span>
   )
 }
+
+// Stat shards aren't part of Data Dragon's runesReforged catalogue.
+const shards: Record<number, [string, typeof Heart]> = {
+  5001: ['PV par niveau', HeartPulse],
+  5002: ['Armure', Shield],
+  5003: ['Résistance magique', ShieldPlus],
+  5005: ['Vitesse d’attaque', Zap],
+  5007: ['Accélération de compétence', Timer],
+  5008: ['Force adaptative', Blades],
+  5010: ['Vitesse de déplacement', Footprints],
+  5011: ['PV', Heart],
+  5013: ['Ténacité et résistance aux ralentissements', ShieldCheck],
+}
 export function GearIcon({ kind, id }: { kind: 'items' | 'spells' | 'runes'; id: number }) {
   const d = useContext(DragonContext)
-  const name = d[kind][id] || '#' + id
+  const [failed, setFailed] = useState('')
+  const shard = kind === 'runes' ? shards[id] : undefined
+  const name =
+    d[kind][id] || shard?.[0] || { items: 'Objet', spells: 'Sort', runes: 'Rune' }[kind] + ' ' + id
+  const Icon = shard?.[1] ?? { items: Package, spells: Zap, runes: Diamond }[kind]
   const path =
     kind === 'items'
-      ? d.items[id]
-        ? 'cdn/' + d.version + '/img/item/' + id + '.png'
-        : ''
+      ? d.version && 'cdn/' + d.version + '/img/item/' + id + '.png'
       : kind === 'spells'
-        ? d.spellIcons[id]
-          ? 'cdn/' + d.version + '/img/spell/' + d.spellIcons[id]
-          : ''
-        : d.runeIcons[id]
-          ? 'cdn/img/' + d.runeIcons[id]
-          : ''
+        ? d.spellIcons[id] && 'cdn/' + d.version + '/img/spell/' + d.spellIcons[id]
+        : d.runeIcons[id] && 'cdn/img/' + d.runeIcons[id]
   return (
-    <span className={'gearIcon ' + kind} title={name} aria-label={name}>
-      {path ? <img loading="lazy" alt={name} src={base + path} /> : <small>{id || '·'}</small>}
+    <span
+      className={'gearIcon ' + kind + (shard ? ' shard' : '')}
+      title={name}
+      role="img"
+      aria-label={name}
+    >
+      {path && failed !== path ? (
+        <img
+          crossOrigin="anonymous"
+          loading="lazy"
+          alt=""
+          src={base + path}
+          onError={() => setFailed(path)}
+        />
+      ) : (
+        <Icon aria-hidden="true" />
+      )}
     </span>
   )
 }
@@ -385,32 +439,6 @@ export function GearStrip({
       {!compact && g.spells?.map((id, i) => <GearIcon key={'s' + i} kind="spells" id={id} />)}
       {!compact && g.runes?.slice(0, 2).map((id, i) => <GearIcon key={'r' + i} kind="runes" id={id} />)}
     </span>
-  )
-}
-export function Gear({ g }: { g: Game }) {
-  const data = useContext(DragonContext)
-  return (
-    <div className="stack small">
-      {(['items', 'spells', 'runes'] as const).map((field, i) =>
-        g[field]?.length ? (
-          <div key={field} className="row wrap">
-            <strong>{['Objets', 'Sorts', 'Runes'][i]}</strong>
-            {g[field].map((n, j) => (
-              <span className="row" key={j}>
-                {field === 'items' && data.items[n] && (
-                  <img
-                    alt=""
-                    width="24"
-                    src={base + 'cdn/' + data.version + '/img/item/' + n + '.png'}
-                  />
-                )}
-                {data[field][n] || '#' + n}
-              </span>
-            ))}
-          </div>
-        ) : null,
-      )}
-    </div>
   )
 }
 export function ChampionsList() {

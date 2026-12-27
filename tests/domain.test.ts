@@ -211,3 +211,25 @@ test('MVP et ACE sont attribués une fois, score borné, sans dépendance de Rio
   assert.equal(result.find((r) => r.award === 'ACE')?.player.team, 200)
   assert.ok(result.every((r) => r.score >= 0 && r.score <= 10))
 })
+
+test('note et place Minary indépendantes du débrief et des corrections manuelles', async () => {
+  const { demoState } = await import('../src/demo.ts')
+  const { myMatchRank, lane } = await import('../src/matchScore.ts')
+  const g = demoState().profiles[0].games[0]
+  const initial = structuredClone(g)
+  const score = myMatchRank(g)!
+  assert.ok(score.score > 0 && score.score <= 10)
+  assert.equal(stats([g]).minary, score.score)
+  assert.equal(stats([g]).placement, score.rank)
+  assert.equal(stats([g]).note, undefined)
+  const corrected = { ...g, placement: 10, note: 3, matchup: 'Jhin' }
+  assert.equal(stats([corrected]).note, 3)
+  assert.equal(stats([corrected]).placement, 10)
+  assert.equal(stats([corrected]).minary, score.score)
+  assert.equal(stats([corrected]).top2, 0)
+  assert.deepEqual(lane(corrected), { partner: 'Nami', opponent: 'Jhin', support: 'Lux' })
+  assert.equal(myMatchRank({ ...g, result: 'remake' }), undefined)
+  assert.equal(myMatchRank({ ...g, roster: g.roster!.slice(0, 9) }), undefined)
+  assert.equal(myMatchRank({ ...g, roster: g.roster!.map((p) => ({ ...p, self: false })) }), undefined)
+  assert.deepEqual(g, initial)
+})

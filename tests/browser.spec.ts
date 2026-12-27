@@ -95,6 +95,61 @@ test('synchronisation simulée puis débrief et seconde synchro sans doublon', a
   expect(requests[1]).toContain('EUW1_12')
   await expect(page.locator('.game')).toHaveCount(1)
   await expect(page.locator('.game summary')).toContainText('9/10')
+  // The earlier sync format did not include players. One detail request should also populate the journal.
+  let calls = 0
+  await page.route('**/api/detail', (r) => {
+    calls++
+    return r.fulfill({
+      json: {
+        roster: Array.from({ length: 10 }, (_, i) => ({
+          champion: i === 3 ? 'Ashe' : 'Champion' + i,
+          team: i < 5 ? 200 : 100,
+          self: i === 3,
+          role: ['Top', 'Jungle', 'Mid', 'ADC', 'Support'][i % 5],
+          k: i,
+          d: 2,
+          a: 4,
+          items: [],
+          spells: [],
+          runes: [],
+        })).reverse(),
+      },
+    })
+  })
+  await navigate(page, 'Historique')
+  await page.locator('.game summary').click()
+  await expect(page.locator('.autoScore')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Fiche du match', exact: true }).click()
+  await expect(page.locator('.playerRow')).toHaveCount(10)
+  await expect(page.locator('.teamScorePanel').first().locator('.playerRow').nth(3)).toHaveClass(
+    /myPlayer/,
+  )
+  const rank = await page.locator('.myPlayer .playerPlace').innerText()
+  const score = await page.locator('dialog .autoScore b').innerText()
+  await page.getByLabel('Fermer', { exact: true }).click()
+  await expect(page.locator('.gameDetail .autoScore b')).toHaveText(score)
+  await expect(page.locator('.gameDetail .autoRank b')).toHaveText(rank + '/10')
+  await page.reload()
+  await navigate(page, 'Historique')
+  await page.locator('.game summary').click()
+  await expect(page.locator('.gameDetail .autoScore b')).toHaveText(score)
+  await expect(page.locator('.gameDetail .autoRank b')).toHaveText(rank + '/10')
+  await expect(page.locator('.gameDetail')).toContainText('privé')
+  await expect(page.locator('.gameDetail')).toContainText('9/10')
+  await page.getByText('Modifier', { exact: true }).click()
+  await expect(page.locator('dialog .autoScore b')).toHaveText(score)
+  await expect(page.getByLabel('Place manuelle')).toHaveAttribute('placeholder', 'Auto · ' + rank)
+  await expect(page.getByLabel('Note personnelle 9', { exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await page.getByText('Statistiques avancées et draft').click()
+  await page.getByLabel('Place manuelle').fill('6')
+  await page.keyboard.press('Control+Enter')
+  await expect(page.locator('dialog')).toHaveCount(0)
+  await expect(page.locator('.gameDetail')).toContainText('Place saisie #6')
+  await expect(page.locator('.gameDetail .autoScore b')).toHaveText(score)
+  expect(calls).toBe(1)
 })
 test('démonstration temporaire, navigation et menus sans débordement à 375 et 1366 px', async ({
   page,
@@ -344,9 +399,9 @@ test('fiche match : classement, MVP/ACE, cache de chronologie, ancien journal in
     vision: 15,
     damage: 16000 + i * 10,
     gold: 10000,
-    items: [1001],
-    runes: [],
-    spells: [],
+    items: [1001, 3006, 3031, 3085, 3072, 3036, 3363],
+    runes: [8008, 9101, 9104, 8014, 8345, 8304, 5001, 5008, 5005],
+    spells: [4, 7],
   }))
   let detailCalls = 0
   await page.route('**/api/status', (r) => r.fulfill({ json: { configured: true } }))
@@ -436,10 +491,21 @@ test('fiche match : classement, MVP/ACE, cache de chronologie, ancien journal in
     '#10',
   )
   await page.getByRole('button', { name: 'Par équipes', exact: true }).click()
-  for (const width of [1024, 1366, 1920]) {
-    await page.setViewportSize({ width, height: 900 })
+  for (const width of [768, 1024, 1060, 1280, 1366, 1920]) {
+    const height = width === 1280 ? 720 : 900
+    await page.setViewportSize({ width, height })
     const desktop = await panelRects()
+    const rows = page.locator('.matchTable .playerRow')
+    await expect(rows.locator('.playerBuild .gearIcon')).toHaveCount(70)
+    const heights = await rows.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().y))
+    expect(heights.slice(0, 5)).toEqual(heights.slice(5))
+    expect(
+      await page
+        .locator('dialog, .matchTable, .playerBuild, .playerKda, .playerStats')
+        .evaluateAll((els) => els.every((el) => el.scrollWidth <= el.clientWidth + 1)),
+    ).toBe(true)
     expect(Math.abs(desktop[0].y - desktop[1].y)).toBeLessThan(2)
+    if (width === 1280) expect(desktop[0].bottom).toBeLessThan(height - 12)
     expect(desktop[1].x).toBeGreaterThanOrEqual(desktop[0].right)
     expect(Math.abs(desktop[0].width - desktop[1].width)).toBeLessThan(2)
     expect(
@@ -467,4 +533,79 @@ test('fiche match : classement, MVP/ACE, cache de chronologie, ancien journal in
   expect(detailCalls).toBe(1)
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
+test.describe('catalogue Data Dragon simulé', () => {
+  test.use({ serviceWorkers: 'block' })
+  test('portraits des duos, objets, sorts, runes et icônes de secours', async ({ page }) => {
+    const icons = ['Jinx', 'Nami', 'Caitlyn', 'Lux']
+    await page.route('https://ddragon.leagueoflegends.com/**', (r) => {
+      const url = new URL(r.request().url())
+      const headers = { 'Access-Control-Allow-Origin': '*' }
+      const json = (data: unknown) => r.fulfill({ headers, json: data })
+      if (url.pathname.endsWith('/versions.json')) return json(['15.1.1'])
+      if (url.pathname.endsWith('/champion.json'))
+        return json({ data: Object.fromEntries(icons.map((id) => [id, { id, name: id }])) })
+      if (url.pathname.endsWith('/item.json'))
+        return json({ data: { 3006: { name: 'Jambières du berzerker' } } })
+      if (url.pathname.endsWith('/summoner.json'))
+        return json({
+          data: { flash: { key: '4', name: 'Saut éclair', image: { full: 'SummonerFlash.png' } } },
+        })
+      if (url.pathname.endsWith('/runesReforged.json'))
+        return json([
+          {
+            slots: [
+              { runes: [{ id: 8008, name: 'Tempo mortel', icon: 'perk-images/Styles/Tempo.png' }] },
+            ],
+          },
+        ])
+      if (url.pathname.endsWith('/3031.png')) return r.abort()
+      if (url.pathname.endsWith('.png'))
+        return r.fulfill({
+          headers,
+          contentType: 'image/svg+xml',
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="32" fill="#30c7b5"/></svg>',
+        })
+      return r.abort()
+    })
+    await page.reload()
+    await page.getByText('Voir la démo').click()
+    await navigate(page, 'Historique')
+    const game = page.locator('.game').first()
+    await game.locator('summary').click()
+    const detail = game.locator('.gameDetail')
+    await expect(detail.locator('.laneDuel img')).toHaveCount(4)
+    for (const name of icons)
+      await expect(detail.locator('.laneDuel img[alt="' + name + '"]')).toHaveAttribute(
+        'src',
+        new RegExp('/img/champion/' + name + '[.]png$'),
+      )
+    await expect(detail.locator('.gearIcon.items img').first()).toHaveAttribute(
+      'src',
+      /\/15\.1\.1\/img\/item\/3006.png$/,
+    )
+    await expect(detail.locator('.gearIcon.spells img')).toHaveAttribute(
+      'src',
+      /\/img\/spell\/SummonerFlash.png$/,
+    )
+    await expect(detail.locator('.gearIcon.runes img')).toHaveAttribute(
+      'src',
+      /\/cdn\/img\/perk-images\/Styles\/Tempo.png$/,
+    )
+    await expect(detail.locator('.gearIcon.items svg')).toHaveCount(1)
+    await expect(detail.locator('.gearIcon.spells svg')).toHaveCount(1)
+    await expect(detail.locator('.gearIcon.shard svg')).toHaveCount(3)
+    await expect
+      .poll(() =>
+        detail
+          .locator('img')
+          .evaluateAll((imgs) => imgs.every((x) => (x as HTMLImageElement).naturalWidth > 0)),
+      )
+      .toBe(true)
+    await expect(detail.locator('.autoRank')).toBeVisible()
+    await expect(detail.locator('.autoScore')).toBeVisible()
+    await navigate(page, 'Matchups')
+    await expect(page.locator('.pairPics img').first()).toBeVisible()
+  })
 })

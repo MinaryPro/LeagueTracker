@@ -1,4 +1,4 @@
-import type { MatchPlayer } from './model.ts'
+import type { Game, MatchPlayer } from './model.ts'
 // Relative, explainable match score (not official Riot or OP.GG rating).
 export function rankPlayers(players: MatchPlayer[], winningTeam: number) {
   const metric = (p: MatchPlayer) => ({
@@ -46,9 +46,39 @@ export function rankPlayers(players: MatchPlayer[], winningTeam: number) {
   }))
 }
 
-export function myMatchRank(g: import('./model.ts').Game) {
+// The same immutable roster feeds the journal, statistics and both scoreboard views.
+const cache = new WeakMap<
+  MatchPlayer[],
+  { result: Game['result']; rows: ReturnType<typeof rankPlayers> }
+>()
+export function matchRatings(roster: MatchPlayer[], result: Game['result']) {
+  if (result === 'remake' || roster.length !== 10) return []
+  const cached = cache.get(roster)
+  if (cached?.result === result) return cached.rows
+  const self = roster.filter((x) => x.self)
+  if (self.length !== 1 || new Set(roster.map((x) => x.team)).size !== 2) return []
+  const enemies = roster.filter((x) => x.team !== self[0].team)
+  if (enemies.length !== 5) return []
+  const rows = rankPlayers(roster, result === 'win' ? self[0].team : enemies[0].team)
+  cache.set(roster, { result, rows })
+  return rows
+}
+
+export function myMatchRank(g: Pick<Game, 'roster' | 'result'>) {
+  return g.roster ? matchRatings(g.roster, g.result).find((x) => x.player.self) : undefined
+}
+
+export function lane(g: Game) {
   const me = g.roster?.find((x) => x.self)
-  if (!me || !g.roster || g.result === 'remake') return undefined
-  const winner = g.result === 'win' ? me.team : g.roster.find((x) => x.team !== me.team)?.team
-  return winner == null ? undefined : rankPlayers(g.roster, winner).find((x) => x.player === me)
+  const role = g.role === 'Inconnu' ? me?.role : g.role
+  const other = role === 'ADC' ? 'Support' : role === 'Support' ? 'ADC' : undefined
+  const find = (ally: boolean, role?: Game['role']) =>
+    me && role && role !== 'Inconnu'
+      ? g.roster?.find((x) => x.role === role && !x.self && (x.team === me.team) === ally)?.champion
+      : undefined
+  return {
+    partner: g.champion2 ?? find(true, other),
+    opponent: g.matchup ?? find(false, role),
+    support: g.matchup2 ?? find(false, other),
+  }
 }

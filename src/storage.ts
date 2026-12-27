@@ -206,3 +206,29 @@ export async function writeMatchDetail(key: string, data: MatchDetail) {
     conn.close()
   }
 }
+
+// Match details are a separate cache. Only hydrate the display, never rewrite the journal.
+export const detailKey = (p: Profile, id: string) =>
+  [p.id, p.puuid ?? p.riot + '#' + p.tag, p.region, id].join('|')
+
+export async function cachedTeams(profile: Profile) {
+  const missing = profile.games.filter((g) => g.matchId && !g.roster)
+  const teams = new Map<string, MatchDetail['roster']>()
+  if (!missing.length) return teams
+  const conn = await db()
+  try {
+    const store = conn.transaction('journal').store
+    await Promise.all(
+      missing.map(async (g) => {
+        const key = detailKey(profile, g.matchId!)
+        const row = await store.get('match-detail:' + key)
+        if (!row || row.expires < Date.now()) return
+        const checked = detailSchema.safeParse(row.data)
+        if (checked.success) teams.set(key, checked.data.roster)
+      }),
+    )
+    return teams
+  } finally {
+    conn.close()
+  }
+}

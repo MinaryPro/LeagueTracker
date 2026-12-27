@@ -1,9 +1,119 @@
-/* Let the sheet, rather than the device type, decide when two teams fit. */
-dialog.wide:has(.matchSheet .matchScoresFrame) {
-  width: min(94rem, 96vw);
+/* One sizing context for the sheet and one per board, also used in global ranking mode. */
+dialog.wide:has(.matchSheet) {
+  width: min(1520px, calc(100vw - 32px));
+  max-height: 96dvh;
+  background: #0e1726;
+  scrollbar-width: thin;
+  scrollbar-color: #405371 #101929;
 }
-.matchSheet .matchScoresFrame {
-  container: match-scores / inline-size;
+dialog:has(.matchSheet) > div {
+  padding: 0 18px 18px;
+}
+dialog:has(.matchSheet) header {
+  background: #0e1726;
+  padding: 10px 0;
+  margin: 0 0 12px;
+}
+.matchSheet {
+  container: sheet / inline-size;
+  gap: 14px;
+}
+.matchSheet .stack {
+  gap: 12px;
+}
+.matchSheet h3 {
+  margin: 0;
+  font:
+    650 16px Space,
+    sans-serif;
+}
+.matchHero {
+  display: grid;
+  grid-template-columns: minmax(330px, 1fr) auto;
+  grid-template-areas: 'meta gear' 'main gear' 'score gear';
+  align-items: center;
+  gap: 7px 22px;
+  padding: 13px 18px;
+  border: 1px solid #324058;
+  background: #182336;
+  border-radius: 13px;
+}
+.matchHero.win {
+  background: linear-gradient(100deg, #123334, #142231 60%);
+  border-color: #29565b;
+}
+.matchHero.loss {
+  background: linear-gradient(100deg, #362234, #142231 60%);
+  border-color: #593449;
+}
+.matchHeroTop,
+.matchHeroMain,
+.heroChampion,
+.playerWho,
+.playerAbilities,
+.teamCompareLegend {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.matchHeroTop {
+  grid-area: meta;
+  font-size: 12px;
+}
+.matchHeroTop span,
+.matchHeroTop small {
+  font-size: 11px;
+  color: #b1c6d6;
+}
+.matchHeroMain {
+  grid-area: main;
+  color: var(--fg);
+  gap: clamp(12px, 2.1vw, 38px);
+}
+.heroChampion .portrait {
+  width: 42px;
+}
+.heroChampion b {
+  font-size: 16px;
+  display: block;
+  overflow-wrap: anywhere;
+}
+.heroKda b {
+  font-size: 17px;
+  white-space: nowrap;
+  letter-spacing: -0.4px;
+}
+.heroKda em {
+  font-style: normal;
+  color: var(--red);
+}
+.heroKda small,
+.heroChampion small,
+.heroStats small {
+  font-size: 11px;
+}
+.heroStats {
+  display: flex;
+  gap: 2px 12px;
+  flex-wrap: wrap;
+}
+.heroStats small {
+  white-space: nowrap;
+}
+.matchHero .ratingLine {
+  grid-area: score;
+}
+.matchHero .loadout {
+  grid-area: gear;
+  justify-content: end;
+  max-width: 580px;
+}
+.matchHero .gearIcon {
+  width: 24px;
+  height: 24px;
+}
+.matchScoresFrame {
+  container: scores / inline-size;
   min-width: 0;
   width: 100%;
 }
@@ -15,179 +125,485 @@ dialog.wide:has(.matchSheet .matchScoresFrame) {
 }
 .teamScorePanel {
   min-width: 0;
-  container: team-score / inline-size;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  overflow: clip;
+  container: score / inline-size;
 }
-.teamScorePanel .matchTable {
-  margin: 0;
-}
-.teamScorePanel .teamCaption {
-  caption-side: top;
+.matchTable {
+  width: 100%;
   text-align: left;
+  background: #131f31;
+  border-radius: 12px;
+  border: 1px solid #2b3a51;
+  display: block;
+  border-spacing: 0;
+  font-size: 12px;
+}
+.matchTable :is(thead, tbody, caption) {
+  display: block;
+  width: 100%;
+}
+.matchTable .teamCaption {
   padding: 10px 12px;
-  font-size: 13px;
-  line-height: 1.25;
   font-weight: 700;
+  font-size: 13px;
+  text-align: left;
+  border-radius: 11px 11px 0 0;
 }
-.teamScorePanel .teamCaption.ally {
-  background: #1b3444;
-  color: #8ce4d5;
+.teamCaption.ally {
+  background: #143637;
+  color: #67e7c9;
 }
-.teamScorePanel .teamCaption.enemy {
-  background: #432c3c;
-  color: #ffadc0;
+.teamCaption.enemy {
+  background: #402634;
+  color: #ff9daf;
 }
-.teamScorePanel .teamCaption small {
+.matchTable .teamCaption small {
   display: inline;
-  margin-left: 9px;
-  color: #c5d0df;
+  color: #d0daea;
+  font-size: 12px;
+  margin-left: 12px;
   font-weight: 500;
+}
+.matchTable tr {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.42fr) minmax(50px, 0.66fr) minmax(66px, 0.86fr) minmax(64px, 0.85fr)
+    minmax(65px, 0.82fr) minmax(115px, 1.4fr);
+  gap: 4px;
+  padding: 7px 10px;
+  align-items: center;
+}
+.matchTable thead tr {
+  background: #0d1828;
+  color: #98abc5;
+  border-left: 3px solid transparent;
+}
+.matchTable th {
+  font-weight: 550;
   font-size: 11px;
 }
-.matchTeamsGrid > .teamTotals {
-  background: #131f2f;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 10px 14px;
+.matchTable th,
+.matchTable td {
+  padding: 0;
+}
+.matchTable th:nth-child(2),
+.matchTable th:nth-child(3) {
+  text-align: center;
+}
+.playerRow {
+  border-top: 1px solid #27354b;
+  border-left: 3px solid;
+  min-height: 76px;
+}
+.playerRow:last-child {
+  border-radius: 0 0 11px 11px;
+}
+.playerRow.allyPlayer {
+  border-left-color: #42c7b1;
+}
+.playerRow.enemyPlayer {
+  border-left-color: #d76684;
+}
+.playerRow.myPlayer {
+  background: #173944;
+}
+.playerRow:hover {
+  background: #20324a;
+}
+.playerRow.myPlayer .playerName b {
+  color: #7df6e3;
+}
+.playerWho {
+  gap: 7px;
+}
+.playerWho .portrait {
+  width: 30px;
+  font-size: 11px;
+  border-radius: 8px;
+}
+.playerName b,
+.playerName small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.playerRow small {
+  font-size: 10.5px;
+  line-height: 1.55;
+}
+.playerAbilities {
+  gap: 3px;
+  margin-top: 5px;
+}
+.playerAbilities .gearIcon {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+.playerRating,
+.playerKda {
+  text-align: center;
+}
+.playerRating > b {
+  font:
+    700 15px Space,
+    sans-serif;
+}
+.playerPlace {
+  display: block;
+  color: #a8bdd9;
+  font-size: 11px;
+}
+.playerRating .award {
+  padding: 1px 5px;
+  line-height: 1.35;
+  margin-top: 1px;
+}
+.playerKda b,
+.playerDamage b {
+  white-space: nowrap;
+}
+.playerKda b span {
+  color: var(--red);
+}
+.playerDamage b {
+  font-size: 12px;
+}
+.damageTrack {
+  display: block;
+  height: 4px;
+  width: 88%;
+  background: #29384f;
+  border-radius: 4px;
+  margin: 5px 0;
+  overflow: hidden;
+}
+.damageTrack i {
+  display: block;
+  height: 100%;
+  background: #4bdbc3;
+}
+.enemyPlayer .damageTrack i {
+  background: #e58299;
+}
+.playerStats small b {
+  color: #e0e9fa;
+  white-space: nowrap;
+}
+.playerBuild .gearStrip.compact {
+  display: grid;
+  grid-template-columns: repeat(4, 24px);
+  gap: 3px;
+}
+.playerBuild .gearStrip.compact .gearIcon {
+  width: 24px;
+  height: 24px;
 }
 .teamCompareLegend {
-  display: flex;
   justify-content: space-between;
-  gap: 12px;
+  font-size: 12px;
   font-weight: 650;
-  font-size: 11px;
 }
-.teamTotals.alliedFirst .teamCompareLegend > :first-child,
-.teamTotals.enemyFirst .teamCompareLegend > :last-child {
-  color: #8ce4d5;
+.teamCompareLegend span:first-child {
+  color: var(--green);
 }
-.teamTotals.alliedFirst .teamCompareLegend > :last-child,
-.teamTotals.enemyFirst .teamCompareLegend > :first-child {
-  color: #ffadc0;
+.teamCompareLegend span:last-child {
+  color: var(--red);
 }
-
-@container match-scores (min-width: 52rem) {
+.matchTeamsGrid > .teamTotals {
+  border-radius: 10px;
+  background: #162135;
+  padding: 10px 14px;
+}
+.matchSheet .matchCompare h3 {
+  margin-bottom: 10px;
+}
+.matchCompare .lanePick {
+  flex-direction: row;
+  gap: 9px;
+}
+.matchCompare .lanePick:last-child {
+  flex-direction: row-reverse;
+}
+.matchCompare .lanePick .portrait {
+  width: 32px;
+}
+.matchChart {
+  min-height: 220px;
+}
+@container sheet (max-width:1030px) {
+  .matchHero {
+    grid-template-areas: 'meta score' 'main main' 'gear gear';
+    grid-template-columns: auto 1fr;
+    padding: 10px 13px;
+  }
+  .matchHero .ratingLine {
+    justify-content: end;
+  }
+  .matchHeroMain {
+    justify-content: space-between;
+  }
+  .matchHero .loadout {
+    justify-content: start;
+    max-width: none;
+  }
+  .matchHero .loadout > div {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .matchHero .loadout .gearIcon {
+    width: 21px;
+    height: 21px;
+  }
+}
+@container sheet (max-width:675px) {
+  .matchHero {
+    grid-template-areas: 'meta' 'main' 'score' 'gear';
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .matchHero .ratingLine {
+    justify-content: start;
+  }
+  .matchHero .loadout > div {
+    display: grid;
+    gap: 3px;
+  }
+  .matchHero .loadout {
+    gap: 5px 10px;
+  }
+  .heroStats {
+    display: block;
+    text-align: right;
+  }
+  .heroChampion .portrait {
+    width: 34px;
+  }
+  .heroChampion b,
+  .heroKda b {
+    font-size: 13px;
+  }
+  .matchHeroMain {
+    gap: 5px;
+  }
+  .matchHero .ratingLine {
+    font-size: 11px;
+    gap: 6px;
+  }
+  .matchHero .ratingLine b {
+    font-size: 12px;
+  }
+}
+@container scores (min-width:680px) {
   .matchTeamsGrid[data-paired='true'] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .matchTeamsGrid[data-paired='true'] > .teamScorePanel[data-slot='0'] {
-    grid-area: 1 / 1;
+  .teamScorePanel[data-slot='0'] {
+    grid-area: 1/1;
   }
-  .matchTeamsGrid[data-paired='true'] > .teamScorePanel[data-slot='1'] {
-    grid-area: 1 / 2;
+  .teamScorePanel[data-slot='1'] {
+    grid-area: 1/2;
   }
   .matchTeamsGrid[data-paired='true'] > .teamTotals {
-    grid-area: 2 / 1 / 3 / -1;
+    grid-area: 2/1/3/-1;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 26px;
+  }
+  .teamCompareLegend {
+    grid-column: 1/-1;
   }
 }
-
-/* Two teams can fit before two full six-column tables can. Keep every stat and item. */
-@container team-score (max-width: 39rem) {
-  .teamScorePanel .compactScoreboard,
-  .teamScorePanel .compactScoreboard :is(caption, thead, tbody) {
-    display: block;
-    width: 100%;
+@container (min-width:485px) and (max-width:614px) {
+  .matchTable tr {
+    grid-template-columns:
+      minmax(0, 1.45fr) minmax(48px, 0.6fr) minmax(66px, 0.94fr) minmax(60px, 0.8fr)
+      minmax(66px, 0.85fr) 19cqw;
+    padding: 7px 8px;
   }
-  .teamScorePanel .compactScoreboard thead tr,
-  .teamScorePanel .compactScoreboard .playerRow {
-    display: grid;
-    grid-template-columns: minmax(0, 1.5fr) minmax(40px, 0.54fr) minmax(54px, 0.75fr) minmax(54px, 0.8fr);
-    gap: 0 3px;
-    align-items: center;
-    padding: 5px 7px;
+  .playerBuild .gearStrip.compact {
+    grid-template-columns: repeat(4, 4cqw);
   }
-  .teamScorePanel .compactScoreboard thead th {
-    padding: 4px 2px;
+  .playerBuild .gearStrip.compact .gearIcon {
+    width: 4cqw;
+    height: 4cqw;
+  }
+  .playerWho {
+    gap: 5px;
+  }
+  .matchTable th {
     font-size: 10px;
   }
-  .teamScorePanel .compactScoreboard thead th:nth-child(n + 5) {
+  .playerRow small {
+    font-size: 10px;
+  }
+}
+@container scores (min-width:980px) {
+  .matchScoresFrame > .matchTable tr {
+    grid-template-columns: 1.55fr 0.65fr 0.85fr 1fr 1fr minmax(194px, 1.5fr);
+  }
+  .matchScoresFrame > .matchTable .playerBuild .gearStrip.compact {
+    grid-template-columns: repeat(7, 24px);
+  }
+}
+@media (min-width: 1000px) and (max-height: 800px) {
+  dialog:has(.matchSheet) header {
+    padding: 5px 0;
+    margin-bottom: 8px;
+  }
+  .matchSheet,
+  .matchSheet .stack {
+    gap: 8px;
+  }
+  .matchSheet .matchHero {
+    padding-block: 8px;
+    row-gap: 4px;
+  }
+  .matchTable .teamCaption {
+    padding-block: 7px;
+  }
+  .matchTable .playerRow {
+    min-height: 70px;
+    padding-block: 5px;
+  }
+}
+/* Narrow boards put builds and economy on a second line. Keep identical heights across lanes. */
+@container (max-width:484.99px) {
+  .matchTable tr {
+    grid-template-columns: minmax(0, 1fr) 49px minmax(58px, 0.55fr) minmax(58px, 0.6fr);
+    gap: 4px 5px;
+    padding: 6px 8px;
+  }
+  .matchTable .playerRow {
+    min-height: 94px;
+  }
+  .matchTable th:nth-child(n + 5) {
     display: none;
   }
-  .teamScorePanel .compactScoreboard thead th:is(:nth-child(2), :nth-child(3)) {
-    text-align: center;
-  }
-  .teamScorePanel .compactScoreboard .playerRow {
-    min-height: 82px;
-    border-bottom: 1px solid #ffffff12;
-  }
-  .teamScorePanel .compactScoreboard .playerRow:last-child {
-    border-bottom: 0;
-  }
-  .teamScorePanel .compactScoreboard .playerRow.allyPlayer {
-    border-left: 3px solid #51cdb5;
-  }
-  .teamScorePanel .compactScoreboard .playerRow.enemyPlayer {
-    border-left: 3px solid #e37e99;
-  }
-  .teamScorePanel .compactScoreboard .playerRow td {
-    min-width: 0;
-    border: 0;
-    padding: 2px;
-  }
-  .teamScorePanel .compactScoreboard .playerRow td:first-child {
-    border-left: 0;
-  }
-  .teamScorePanel .compactScoreboard .playerStats {
-    grid-area: 2 / 3 / 3 / 5;
+  .playerStats {
+    grid-area: 2/3/3/5;
     display: flex;
-    gap: 3px 8px;
     flex-wrap: wrap;
-    justify-content: flex-end;
+    justify-content: end;
+    gap: 2px 10px;
   }
-  .teamScorePanel .compactScoreboard .playerStats small {
-    white-space: normal;
-    font-size: 10px;
+  .playerBuild {
+    grid-area: 2/1/3/3;
   }
-  .teamScorePanel .compactScoreboard .playerStats small b {
-    display: inline;
-  }
-  .teamScorePanel .compactScoreboard .playerBuild {
-    grid-area: 2 / 1 / 3 / 3;
-  }
-  .teamScorePanel .compactScoreboard .playerBuild .gearStrip {
+  .playerBuild .gearStrip.compact {
     display: flex;
     gap: 2px;
+    flex-wrap: wrap;
   }
-  .teamScorePanel .compactScoreboard .playerBuild .gearIcon {
-    width: 17px;
-    height: 17px;
+  .playerBuild .gearStrip.compact .gearIcon {
+    width: 18px;
+    height: 18px;
+  }
+  .playerAbilities {
+    margin-top: 3px;
+  }
+  .playerAbilities .gearIcon {
+    width: 15px;
+    height: 15px;
+  }
+  .playerRow small {
+    font-size: 10px;
+  }
+  .playerRating .award {
+    font-size: 9px;
+  }
+  .playerWho {
+    gap: 5px;
   }
 }
-@container team-score (min-width: 39.001rem) {
-  .teamScorePanel .compactScoreboard {
-    width: 100%;
-    table-layout: fixed;
+@container (max-width:362px) {
+  .matchTable tr {
+    grid-template-columns: minmax(0, 1fr) 37px 52px 50px;
+    gap: 4px;
+    padding: 6px;
   }
-  .teamScorePanel .compactScoreboard th:nth-child(1) {
-    width: 24%;
+  .matchTable .playerWho .portrait {
+    width: 25px;
   }
-  .teamScorePanel .compactScoreboard th:nth-child(2) {
-    width: 9%;
-    text-align: center;
+  .matchTable th,
+  .playerDamage b,
+  .playerKda b {
+    font-size: 10px;
   }
-  .teamScorePanel .compactScoreboard th:nth-child(3) {
-    width: 14%;
-    text-align: center;
+  .playerName {
+    font-size: 11px;
   }
-  .teamScorePanel .compactScoreboard th:nth-child(4) {
-    width: 16%;
+  .playerBuild .gearStrip.compact .gearIcon {
+    width: 16px;
+    height: 16px;
   }
-  .teamScorePanel .compactScoreboard th:nth-child(5) {
-    width: 14%;
+  .playerRating .award {
+    padding: 1px 2px;
   }
-  .teamScorePanel .compactScoreboard th:nth-child(6) {
-    width: 23%;
+  .playerStats {
+    gap: 0 5px;
+    justify-content: start;
   }
-  .teamScorePanel .compactScoreboard .playerRow {
-    height: 79px;
+  .playerRating > b {
+    font-size: 13px;
   }
-  .teamScorePanel .compactScoreboard .playerBuild {
-    min-width: 0;
+  .playerStats small {
+    font-size: 9px;
   }
-  .teamScorePanel .compactScoreboard .playerBuild .gearStrip {
-    display: flex;
+}
+@container (max-width:308px) {
+  .playerBuild .gearStrip.compact .gearIcon {
+    width: 14px;
+    height: 14px;
+  }
+  .playerWho .portrait {
+    width: 23px;
+  }
+  .matchTable .playerWho {
+    gap: 3px;
+  }
+  .playerName {
+    font-size: 10px;
+  }
+}
+@media (max-width: 850px) {
+  dialog.wide:has(.matchSheet) {
+    width: calc(100vw - 12px);
+  }
+  dialog:has(.matchSheet) > div {
+    padding: 0 10px 10px;
+  }
+  .matchSheet .matchRankingHeading {
+    gap: 5px;
+  }
+  .matchSheet h3 {
+    font-size: 14px;
+  }
+  .matchSheet .matchViewSwitch button {
+    font-size: 11px;
+    min-height: 38px;
+    padding: 5px 9px;
+  }
+}
+@media (max-width: 480px) {
+  .matchHero .loadout .gearIcon {
+    width: 20px;
+    height: 20px;
+  }
+  .matchSheet .matchHero {
+    padding: 9px;
+  }
+  .matchSheet .matchHeroTop {
     flex-wrap: wrap;
+    gap: 3px 8px;
+  }
+  .matchSheet .matchCompare {
+    padding: 9px;
+  }
+  .matchSheet .compareLine {
+    grid-template-columns: 1fr 65px 1fr;
+    font-size: 12px;
+  }
+  .matchCompare .lanePick b {
+    max-width: 74px;
   }
 }

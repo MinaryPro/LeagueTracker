@@ -3,7 +3,6 @@ import {
   Activity,
   BrainCircuit,
   Check,
-  ChevronDown,
   Clock,
   Plus,
   Shield,
@@ -14,20 +13,17 @@ import {
 } from 'lucide-react'
 import { Line, LineChart, Tooltip, ResponsiveContainer, XAxis, YAxis, CartesianGrid } from 'recharts'
 import { baseRank, RankFields } from './Settings'
-import { useTracker, Empty, Dialog, Panel, Select, Portrait, GearIcon, GearStrip } from './ui'
+import { useTracker, Empty, Dialog, Panel, Select, Portrait } from './ui'
 import {
+  day,
   date,
   clock,
-  duration,
   isRanked,
   goals,
   results,
   signed,
-  kdaText,
-  kp,
   csMin,
   queues,
-  type Game,
   type Goal,
   type Rank,
 } from './model'
@@ -45,186 +41,35 @@ import {
   type Stats,
 } from './stats'
 import { rankName, timeline } from './ranks'
-import { myMatchRank } from './matchScore'
+import { lane, myMatchRank } from './matchScore'
 
-export function GameRows({ list }: { list: Game[] }) {
-  const { open } = useTracker()
-  if (!list.length)
-    return (
-      <Empty
-        action={
-          <button className="link" onClick={() => open({ type: 'game' })}>
-            <Plus />
-            Ajouter une partie
-          </button>
-        }
-      >
-        Aucune partie à afficher.
-      </Empty>
-    )
-  return (
-    <div>
-      {list.map((g) => {
-        const score = myMatchRank(g)
-        return (
-          <div key={g.id} className={'gameCard ' + (g.matchId || g.roster ? 'hasMatch' : '')}>
-            <details className={'game ' + g.result}>
-              <summary>
-                <Portrait name={g.champion} />
-                <div>
-                  <b>{g.champion}</b>
-                  <small>
-                    {g.role} · {date(g.ts)}
-                  </small>
-                </div>
-                <div>
-                  <strong>{results[g.result]}</strong>
-                  <small>{duration(g.duration)}</small>
-                </div>
-                <div>
-                  <b>{kdaText(g)}</b>
-                  <small>{fmt(csMin(g))} CS/min</small>
-                  <GearStrip g={g} compact />
-                </div>
-                <div>
-                  <b>
-                    {g.estimated ? '≈ ' : ''}
-                    {signed(g.lp)} LP
-                  </b>
-                  <small>
-                    {g.reviewed ? (g.note != null ? g.note + '/10' : 'Suivi') : 'À débriefer'}
-                  </small>
-                  {score && (
-                    <span className="matchRankChip" title="Score Minary, non officiel">
-                      #{score.rank} · {score.score.toFixed(1)}
-                      {score.award ? ' · ' + score.award : ''}
-                    </span>
-                  )}
-                </div>
-                <ChevronDown />
-              </summary>
-              <div className="stack gameDetail">
-                <div className="row wrap">
-                  <span>
-                    {date(g.ts)} {clock(g.ts)}
-                  </span>
-                  <span>{queues[g.queue]}</span>
-                  <span title={g.matchId || 'Manuel'}>{g.matchId ? 'Partie Riot' : 'Manuel'}</span>
-                  <span>
-                    LP ·{' '}
-                    {g.lp == null
-                      ? 'inconnus'
-                      : g.result === 'remake'
-                        ? 'remake'
-                        : g.estimated
-                          ? 'estimés'
-                          : 'manuels'}
-                  </span>
-                </div>
-                <b>
-                  {g.champion} {g.champion2 && ' + ' + g.champion2} vs {g.matchup || '—'}{' '}
-                  {g.matchup2 && ' + ' + g.matchup2}
-                </b>
-                <div className="row wrap">
-                  <span>Équipe · {[g.tk, g.td, g.ta].map((v) => v ?? '–').join(' / ')}</span>
-                  <span>KP · {pct(kp(g))}</span>
-                  <span>Vision · {g.vision ?? '—'}</span>
-                  <span>{g.cs ?? '—'} CS</span>
-                  <span>Dégâts · {fmt(g.dmg)} k</span>
-                  <span>Or · {fmt(g.gold)}</span>
-                </div>
-                <div className="compactGameGear">
-                  {(['items', 'spells', 'runes'] as const).map((kind, i) =>
-                    g[kind]?.length ? (
-                      <div key={kind}>
-                        <small>{['Objets', 'Sorts', 'Runes'][i]}</small>
-                        <span className="gearStrip">
-                          {g[kind]?.map((id, j) => (
-                            <GearIcon key={j} kind={kind} id={id} />
-                          ))}
-                        </span>
-                      </div>
-                    ) : null,
-                  )}
-                </div>
-                {g.roster && (
-                  <div className="row wrap matchLineups">
-                    {[...new Set(g.roster.map((x) => x.team))].map((team) => (
-                      <div key={team} className="row">
-                        <small>
-                          {g.roster?.find((x) => x.self)?.team === team ? 'Alliés' : 'Adversaires'}
-                        </small>
-                        {g
-                          .roster!.filter((x) => x.team === team)
-                          .map((x, i) => (
-                            <span title={x.champion} key={i}>
-                              <Portrait name={x.champion} />
-                            </span>
-                          ))}
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div>
-                  Note · {g.note ?? '—'}/10　Place · {g.placement ?? '—'}/10
-                </div>
-                {g.tags.length > 0 && (
-                  <b>{g.tags.filter((t) => t.toLowerCase() !== 'tilt').join(' · ')}</b>
-                )}
-                {g.draft && <p>Draft · {g.draft}</p>}
-                {g.comment && <p>{g.comment}</p>}
-                <div className="row wrap">
-                  {g.screenshot && (
-                    <button onClick={() => open({ type: 'image', src: g.screenshot! })}>Capture</button>
-                  )}
-                  <button onClick={() => open({ type: 'game', game: g })}>Modifier</button>
-                  {!g.reviewed && (
-                    <button
-                      className="primary"
-                      onClick={() => open({ type: 'game', game: g, express: true })}
-                    >
-                      Débrief express
-                    </button>
-                  )}
-                </div>
-              </div>
-            </details>
-            {(g.matchId || g.roster) && (
-              <button
-                type="button"
-                className="gameMatchButton"
-                aria-label="Fiche du match"
-                title="Fiche du match"
-                onClick={() => open({ type: 'match', game: g })}
-              >
-                <Users aria-hidden="true" />
-                <span>Match</span>
-              </button>
-            )}
-          </div>
-        )
-      })}
-    </div>
-  )
-}
+import { GameRows } from './GameRows'
+export { GameRows }
 export function HistoryPage() {
   const { games } = useTracker()
   const [find, search] = useState(''),
     [sort, order] = useState('recent'),
     [type, filter] = useState('all'),
     [limit, more] = useState(25)
-  const list = games.filter(
-    (g) =>
+  const list = games.filter((g) => {
+    const { partner, opponent, support } = lane(g)
+    return (
       (type === 'all' || type === g.result || (type === 'review' && !g.reviewed)) &&
-      [g.champion, g.matchup, g.champion2, g.matchup2, g.comment, g.draft, g.matchId, ...g.tags]
+      [g.champion, opponent, partner, support, g.comment, g.draft, g.matchId, ...g.tags]
         .join(' ')
         .toLowerCase()
-        .includes(find.toLowerCase()),
-  )
+        .includes(find.toLowerCase())
+    )
+  })
   if (sort === 'old') list.reverse()
   if (sort === 'lp') list.sort((a, b) => (b.lp ?? -Infinity) - (a.lp ?? -Infinity))
+  if (sort === 'minary')
+    list.sort((a, b) => (myMatchRank(b)?.score ?? -1) - (myMatchRank(a)?.score ?? -1))
   if (sort === 'note') list.sort((a, b) => (b.note ?? -1) - (a.note ?? -1))
+  // Do not truncate a day's totals at a pagination boundary.
+  const groupDays = sort === 'recent' || sort === 'old'
+  let end = limit
+  if (groupDays) while (end < list.length && day(list[end].ts) === day(list[end - 1].ts)) end++
   return (
     <Panel title={'Parties · ' + list.length}>
       <div className="row wrap tools">
@@ -248,13 +93,14 @@ export function HistoryPage() {
           options={{
             recent: 'Plus récentes',
             old: 'Plus anciennes',
-            note: 'Meilleure note',
+            minary: 'Note Minary',
+            note: 'Note personnelle',
             lp: 'Plus de LP',
           }}
         />
       </div>
-      <GameRows list={list.slice(0, limit)} />
-      {list.length > limit && <button onClick={() => more(limit + 25)}>Afficher la suite</button>}
+      <GameRows list={list.slice(0, end)} groupDays={groupDays} />
+      {list.length > end && <button onClick={() => more(end + 25)}>Afficher la suite</button>}
     </Panel>
   )
 }
@@ -273,7 +119,13 @@ export function GroupList({
       {rows.map((s) => (
         <div key={s.label} className="groupRow">
           <div className="row spread">
-            {portraits && <Portrait name={s.label} />}
+            {portraits && (
+              <div className="pairPics">
+                {s.label.split(' + ').map((name, i) => (
+                  <Portrait key={i} name={name} />
+                ))}
+              </div>
+            )}
             <div className="grow">
               <b>{s.label}</b>
               <small>
@@ -286,10 +138,24 @@ export function GroupList({
             <b className={s.wr! >= 50 ? 'green' : 'red'}>{pct(s.wr)}</b>
           </div>
           {extended && (
-            <small>
-              KDA {fmt(s.kda, 2)} · {fmt(s.cs)} CS/min · KP {pct(s.kp)} · Vision {fmt(s.vision)} · Note{' '}
-              {fmt(s.note)} · {signed(s.lp)} LP connus
-            </small>
+            <div className="groupStats">
+              {[
+                [fmt(s.kda, 2), 'KDA'],
+                [fmt(s.cs), 'CS/min'],
+                [pct(s.kp), 'KP'],
+                [fmt(s.vision), 'Vision'],
+                [fmt(s.minary), 'Minary'],
+                [fmt(s.note), 'Perso'],
+                [signed(s.lp), 'LP connus'],
+              ].map(([value, label]) =>
+                value === '—' ? null : (
+                  <span key={label}>
+                    <b>{value}</b>
+                    {label}
+                  </span>
+                ),
+              )}
+            </div>
           )}
         </div>
       ))}
@@ -328,6 +194,7 @@ function Counters() {
           .filter(([k, v]) => v.length && k.toLowerCase().includes(champ.toLowerCase()))
           .map(([k, list]) => (
             <div className="row wrap" key={k}>
+              <Portrait name={k} />
               <b>{k}</b>
               {list.map((c) => (
                 <button
@@ -338,6 +205,7 @@ function Counters() {
                     update({ ...p, counters: { ...p.counters, [k]: list.filter((t) => t !== c) } })
                   }
                 >
+                  <Portrait name={c} />
                   {c} ×
                 </button>
               ))}
@@ -406,7 +274,7 @@ export function Analysis() {
       <div className="pair align">
         <Panel title="Adversaires · par winrate" icon={<Swords />}>
           <GroupList
-            rows={groups(games, (g) => g.matchup).sort((a, b) => b.wr! - a.wr!)}
+            rows={groups(games, (g) => lane(g).opponent).sort((a, b) => b.wr! - a.wr!)}
             extended
             portraits
           />
@@ -414,7 +282,11 @@ export function Analysis() {
         <div className="stack">
           <Panel title="Synergies botlane" icon={<Users />}>
             <GroupList
-              rows={groups(games, (g) => (g.champion2 ? g.champion + ' + ' + g.champion2 : undefined))}
+              portraits
+              rows={groups(games, (g) => {
+                const partner = lane(g).partner
+                return partner ? g.champion + ' + ' + partner : undefined
+              })}
               extended
             />
           </Panel>

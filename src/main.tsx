@@ -17,7 +17,16 @@ import {
   X,
   ArrowUpRight,
 } from 'lucide-react'
-import { type Profile, type State, type Queue, queues, date, clock, recent } from './model'
+import {
+  type MatchPlayer,
+  type Profile,
+  type State,
+  type Queue,
+  queues,
+  date,
+  clock,
+  recent,
+} from './model'
 import {
   Context,
   type Page,
@@ -35,7 +44,7 @@ import {
   Dialog,
   ChampionsList,
 } from './ui'
-import { load, save } from './storage'
+import { load, save, cachedTeams, detailKey } from './storage'
 import { merge } from './ranks'
 import { SyncDialog, MergeDialog, Quota, fetchGames, candidates } from './sync'
 import { demoState } from './demo'
@@ -324,7 +333,28 @@ function App({ initial }: { initial: State }) {
   const controller = useRef<AbortController | null>(null)
   const dragon = useDataDragon()
   const p = state.profiles.find((x) => x.id === state.active) ?? state.profiles[0]
-  const all = p.games.filter((g) => g.queue === p.queue).sort(recent)
+  const [teams, setTeams] = useState(new Map<string, MatchPlayer[]>())
+  const identity = detailKey(p, '')
+  useEffect(() => {
+    let active = true
+    setTeams(new Map())
+    if (!demo)
+      void cachedTeams(p)
+        .then((rows) => {
+          if (active && rows.size) setTeams((prev) => new Map([...rows, ...prev]))
+        })
+        .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [identity, demo])
+  const all = p.games
+    .filter((g) => g.queue === p.queue)
+    .map((g) => {
+      const roster = g.matchId && !g.roster ? teams.get(detailKey(p, g.matchId)) : undefined
+      return roster ? { ...g, roster } : g
+    })
+    .sort(recent)
   const games = all.filter(
     (g) =>
       (!filter.days || Date.now() - g.ts <= filter.days * 86400000) &&
@@ -494,6 +524,7 @@ function App({ initial }: { initial: State }) {
         toggleDemo,
         busy,
         sync,
+        rememberTeam: (key, roster) => setTeams((prev) => new Map(prev).set(key, roster)),
         syncResult: syncReport?.profile === p.id && syncReport.queue === p.queue ? syncReport.text : '',
       }}
     >

@@ -1,3 +1,4 @@
+import { myMatchRank } from './matchScore.ts'
 import { csMin, kp, recent, type Game, type Goal, type Rank } from './model.ts'
 import { tiers } from './model.ts'
 import { points, apex } from './ranks.ts'
@@ -29,6 +30,8 @@ export function stats(games: Game[]) {
     if (g.result !== real[0].result) break
     streak++
   }
+  const ratings = real.map(myMatchRank)
+  const places = real.map((g, i) => g.placement ?? ratings[i]?.rank)
   let bestWin = 0,
     worstLoss = 0,
     run = 0
@@ -48,8 +51,9 @@ export function stats(games: Game[]) {
     teamKda,
     bestWin,
     worstLoss,
-    top2: real.filter((g) => g.placement && g.placement <= 2).length,
-    placement: mean(real.map((g) => g.placement)),
+    top2: places.filter((n) => n != null && n <= 2).length,
+    minary: mean(ratings.map((r) => r?.score)),
+    placement: mean(places),
     wr: n ? (w / n) * 100 : undefined,
     streak: streak * (real[0]?.result === 'loss' ? -1 : 1),
     kda: kills.length ? (sum('k') + sum('a')) / Math.max(1, sum('d')) : undefined,

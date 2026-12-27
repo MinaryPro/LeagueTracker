@@ -21,8 +21,11 @@ import {
   type Game,
   type MatchPlayer,
 } from './model'
-import { readMatchDetail, writeMatchDetail } from './storage'
-import { rankPlayers } from './matchScore'
+import { detailKey, readMatchDetail, writeMatchDetail } from './storage'
+import { matchRatings, lane } from './matchScore'
+import { Loadout, Pick, Rating } from './MatchVisuals'
+import { roles } from './model'
+import { fmt } from './stats'
 const digits = (n?: number) => (n == null ? '—' : n.toLocaleString('fr-FR'))
 function Players({ data, g }: { data: MatchDetail; g: Game }) {
   const own = data.roster.find((p) => p.self)
@@ -31,14 +34,12 @@ function Players({ data, g }: { data: MatchDetail; g: Game }) {
       ? own.team
       : data.roster.find((p) => p.team !== own.team)?.team
     : undefined
-  const ranked = winning == null || g.result === 'remake' ? [] : rankPlayers(data.roster, winning)
-  const opponent =
-    own?.role === 'Inconnu'
-      ? undefined
-      : data.roster.find((p) => p.team !== own?.team && p.role === own?.role)
+  const ranked = matchRatings(data.roster, g.result)
+  const duel = lane(g)
+  const opponent = data.roster.find((p) => p.team !== own?.team && p.champion === duel.opponent)
   const [sortByScore, setSortByScore] = useState(false)
   const teams = [...new Set(data.roster.map((p) => p.team))]
-  const orderedTeams = teams.sort((a, b) => Number(b === winning) - Number(a === winning))
+  const orderedTeams = teams.sort((a, b) => Number(b === own?.team) - Number(a === own?.team))
   const maxDamage = Math.max(1, ...data.roster.map((p) => p.damage ?? 0))
   const totals = (team: number) => {
     const players = data.roster.filter((p) => p.team === team)
@@ -71,7 +72,7 @@ function Players({ data, g }: { data: MatchDetail; g: Game }) {
         <td className="playerIdentity">
           <div className="playerWho">
             <Portrait name={p.champion} />
-            <span className="playerName">
+            <span className="playerName" title={p.champion}>
               <b>{p.champion}</b>
               <small>
                 {p.self ? 'Moi · ' : ''}
@@ -92,7 +93,7 @@ function Players({ data, g }: { data: MatchDetail; g: Game }) {
         <td className="playerRating">
           {rating ? (
             <>
-              <b>{rating.score.toFixed(1)}</b>
+              <b>{fmt(rating.score)}</b>
               <span className="playerPlace">#{rating.rank}</span>
               {rating.award && (
                 <span className={'award ' + rating.award.toLowerCase()}>{rating.award}</span>
@@ -202,14 +203,16 @@ function Players({ data, g }: { data: MatchDetail; g: Game }) {
     <div className="stack">
       <div className="matchRankingHeading">
         <h3>Les {data.roster.length} joueurs</h3>
-        <div className="matchViewSwitch" role="group" aria-label="Affichage des joueurs">
-          <button type="button" aria-pressed={!sortByScore} onClick={() => setSortByScore(false)}>
-            Par équipes
-          </button>
-          <button type="button" aria-pressed={sortByScore} onClick={() => setSortByScore(true)}>
-            Classement
-          </button>
-        </div>
+        {!!ranked.length && (
+          <div className="matchViewSwitch" role="group" aria-label="Affichage des joueurs">
+            <button type="button" aria-pressed={!sortByScore} onClick={() => setSortByScore(false)}>
+              Par équipes
+            </button>
+            <button type="button" aria-pressed={sortByScore} onClick={() => setSortByScore(true)}>
+              Classement
+            </button>
+          </div>
+        )}
       </div>
       <div className="matchTableScroll matchScoresFrame">
         {sortByScore ? (
@@ -226,7 +229,12 @@ function Players({ data, g }: { data: MatchDetail; g: Game }) {
                   <table className="matchTable compactScoreboard">
                     {groupHeading(team)}
                     {headings}
-                    <tbody>{data.roster.filter((p) => p.team === team).map(row)}</tbody>
+                    <tbody>
+                      {data.roster
+                        .filter((p) => p.team === team)
+                        .sort((a, b) => roles.indexOf(a.role) - roles.indexOf(b.role))
+                        .map(row)}
+                    </tbody>
                   </table>
                 </div>
               </Fragment>
@@ -237,19 +245,19 @@ function Players({ data, g }: { data: MatchDetail; g: Game }) {
       <details className="scoreExplain">
         <summary>Comment est calculé le score Minary ?</summary>
         <p>
-          Score maison sur 10, non officiel : KDA 30 %, participation aux kills 25 %, dégâts 20 %, or 10
-          %, farming 5 %, vision 10 %. Dégâts, or, farming et vision sont comparés au même rôle si
-          possible. Les mesures absentes sont ignorées et les poids renormalisés. MVP = meilleur score de
-          l’équipe gagnante ; ACE = meilleur score de l’équipe perdante. Cela reste une approximation,
-          pas une mesure du niveau réel.
+          La note Minary sur 10 pondère le KDA à 30 %, la participation aux kills à 25 %, les dégâts à 20
+          %, l’or à 10 %, le farming à 5 % et la vision à 10 %. Dégâts, or, farming et vision sont
+          comparés au même rôle si possible. Les mesures absentes sont ignorées et les poids
+          renormalisés. Le meilleur score de l’équipe gagnante reçoit le badge MVP et celui de l’équipe
+          perdante le badge ACE. Ce score est une estimation locale indépendante de Riot.
         </p>
       </details>
       {own && opponent && (
         <section className="matchCompare">
-          <h3>Mon duel · {own.role}</h3>
+          <h3>Mon duel · {g.role}</h3>
           <div className="row spread">
-            <b>{own.champion}</b>
-            <b>{opponent.champion}</b>
+            <Pick name={own.champion} />
+            <Pick name={opponent.champion} />
           </div>
           {(['cs', 'damage', 'gold', 'vision'] as const).map((key, i) => (
             <div className="compareLine" key={key}>
@@ -264,8 +272,8 @@ function Players({ data, g }: { data: MatchDetail; g: Game }) {
   )
 }
 export function MatchDialog({ game: g }: { game: Game }) {
-  const { p, demo, open } = useTracker()
-  const key = [p.id, p.puuid ?? p.riot + '#' + p.tag, p.region, g.matchId].join('|')
+  const { p, demo, open, rememberTeam } = useTracker()
+  const key = detailKey(p, g.matchId ?? '')
   const [data, setData] = useState<MatchDetail | undefined>(g.roster ? { roster: g.roster } : undefined)
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -280,8 +288,10 @@ export function MatchDialog({ game: g }: { game: Game }) {
       void readMatchDetail(key)
         .then((d) => {
           if (!active.current) return
-          if (d) setData((old) => (old?.timeline ? old : d))
-          else if (!g.roster && sessionStorage.getItem('sync-code') && !abort.current)
+          if (d) {
+            if (!g.roster) rememberTeam(key, d.roster)
+            setData((old) => (old?.timeline ? old : { ...d, roster: g.roster ?? d.roster }))
+          } else if (!g.roster && sessionStorage.getItem('sync-code') && !abort.current)
             void fetchDetail(false)
         })
         .catch(() => {})
@@ -336,7 +346,8 @@ export function MatchDialog({ game: g }: { game: Game }) {
       const parsed = detailSchema.parse(raw)
       if (!active.current) return
       sessionStorage.setItem('sync-code', pass)
-      setData(parsed)
+      if (!g.roster) rememberTeam(key, parsed.roster)
+      setData({ ...parsed, roster: g.roster ?? parsed.roster })
       void writeMatchDetail(key, parsed).catch(() => {})
     } catch (e) {
       if (!ctrl.signal.aborted && active.current)
@@ -347,6 +358,7 @@ export function MatchDialog({ game: g }: { game: Game }) {
     }
   }
   const timeline = data?.timeline
+  const display = { ...g, roster: data?.roster ?? g.roster }
   return (
     <Dialog title="Fiche du match" wide>
       <div className="stack matchSheet">
@@ -384,30 +396,11 @@ export function MatchDialog({ game: g }: { game: Game }) {
               </small>
             </div>
           </div>
-          <div className="heroBuild">
-            <div>
-              <small>Objets</small>
-              <span className="gearStrip">
-                {g.items?.map((id, i) => (
-                  <GearIcon key={i} kind="items" id={id} />
-                ))}
-              </span>
-            </div>
-            <div>
-              <small>Sorts et runes</small>
-              <span className="gearStrip">
-                {g.spells?.map((id, i) => (
-                  <GearIcon key={'s' + i} kind="spells" id={id} />
-                ))}
-                {g.runes?.slice(0, 2).map((id, i) => (
-                  <GearIcon key={'r' + i} kind="runes" id={id} />
-                ))}
-              </span>
-            </div>
-          </div>
+          <Rating g={display} />
+          <Loadout g={display} />
         </div>
         {data ? (
-          <Players data={data} g={g} />
+          <Players data={data} g={display} />
         ) : (
           <p>
             Les anciennes parties ne contiennent pas encore la composition des équipes. Récupère les
@@ -521,7 +514,7 @@ export function MatchDialog({ game: g }: { game: Game }) {
             </div>
           </section>
         )}
-        <button onClick={() => open({ type: 'game', game: g, express: true })}>Mon débrief</button>
+        <button onClick={() => open({ type: 'game', game: display, express: true })}>Mon débrief</button>
       </div>
     </Dialog>
   )

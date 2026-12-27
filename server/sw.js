@@ -24,3 +24,31 @@ self.addEventListener('fetch', (e) => {
     })(),
   )
 })
+
+// Cache only versioned public game assets for offline journal views.
+// Never cache Riot account, match or authentication requests.
+const dragon = new URL('https://ddragon.leagueoflegends.com/')
+self.addEventListener('fetch', (event) => {
+  const request = event.request
+  const url = new URL(request.url)
+  if (request.method !== 'GET' || url.origin !== dragon.origin) return
+  const versions = url.pathname === '/api/versions.json'
+  if (!versions && !/^\/cdn\/(?:[\d.]+\/(?:data|img)\/|img\/perk-images\/)/.test(url.pathname)) return
+  event.respondWith(
+    (async () => {
+      const cache = await caches.open(key)
+      const hit = await cache.match(request)
+      if (hit && !versions) return hit
+      try {
+        const response = await fetch(request)
+        if (response.ok) {
+          await cache.put(request, response.clone()).catch(() => {})
+        }
+        return response.ok || !hit ? response : hit
+      } catch (error) {
+        if (hit) return hit
+        throw error
+      }
+    })(),
+  )
+})

@@ -1,3 +1,4 @@
+import { lane } from './matchScore'
 import { useState, type ReactNode } from 'react'
 import {
   ArrowRight,
@@ -258,7 +259,8 @@ function Summary() {
     ['Séries records', s.bestWin + ' V / ' + s.worstLoss + ' D'],
     ['Place moyenne', s.placement == null ? '—' : '#' + fmt(s.placement)],
     ['Top 2', s.placement == null ? '—' : String(s.top2)],
-    ['Note sur 10', fmt(s.note)],
+    ['Note Minary', fmt(s.minary)],
+    ['Note perso', fmt(s.note)],
   ]
   return (
     <Panel title="Bilan des parties" icon={<Medal />}>
@@ -314,7 +316,7 @@ export function Dashboard() {
     configured = p.tag && p.riot
   const latest = stats(games.filter((g) => g.result !== 'remake').slice(0, 10)),
     pool = groups(games, (g) => g.champion),
-    vs = groups(games, (g) => g.matchup).sort((a, b) => a.wr! - b.wr!)
+    vs = groups(games, (g) => lane(g).opponent).sort((a, b) => a.wr! - b.wr!)
   const alert =
     all[0] &&
     Date.now() - all[0].ts < 7200000 &&
