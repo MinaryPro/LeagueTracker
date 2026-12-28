@@ -926,3 +926,40 @@ test('journal Firebase récupéré sur un deuxième appareil sans import JSON', 
     await second.close()
   }
 })
+
+test('installation proposée une seule fois après acceptation dans le navigateur', async ({ page }) => {
+  const button = page.getByRole('button', { name: 'Installer l’application' })
+  await expect(button).toBeVisible()
+  await page.evaluate(() => {
+    const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+      prompt: async () => {
+        document.body.dataset.prompted = 'yes'
+      },
+      userChoice: Promise.resolve({ outcome: 'accepted' }),
+    })
+    window.dispatchEvent(event)
+  })
+  await button.click()
+  await expect(page.locator('body')).toHaveAttribute('data-prompted', 'yes')
+  await expect(button).toHaveCount(0)
+})
+
+for (const [platform, expected] of [
+  ['iPhone', 'Sur l’écran d’accueil'],
+  ['Android', 'Ajouter à l’écran d’accueil'],
+  ['Windows', 'Installer ce site en tant qu’application'],
+]) {
+  test('guide d’installation sur ' + platform, async ({ page }) => {
+    await page.setViewportSize({ width: platform === 'Windows' ? 1366 : 375, height: 812 })
+    await page.evaluate((name) => {
+      Object.defineProperty(navigator, 'userAgent', { value: name })
+    }, platform)
+    if (platform !== 'Windows') await page.getByLabel('Menu', { exact: true }).click()
+    await page.getByRole('button', { name: 'Installer l’application' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText(expected)
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  })
+}

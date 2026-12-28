@@ -1,3 +1,4 @@
+import { InstallButton, InstallGuide } from './InstallApp'
 import { isEmptyJournal, journalAction } from './journalPolicy'
 import type { Manifest } from './journalFirestore'
 import { AccessProvider, useAccess } from './access'
@@ -191,6 +192,7 @@ function Shell() {
               </div>
             )
           })}
+          <InstallButton closeMenu={() => setMenu(false)} />
         </nav>
         <div className="status">
           {!online ? (
@@ -294,6 +296,8 @@ function Capture({ src }: { src: string }) {
 function Modals({ modal: m }: { modal: Modal }) {
   const { open } = useTracker()
   switch (m.type) {
+    case 'install':
+      return <InstallGuide />
     case 'match':
       return <MatchDialog game={m.game} />
     case 'game':

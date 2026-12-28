@@ -26,7 +26,7 @@ export type Page =
   | 'Paramètres'
 export type Modal =
   | { type: 'game'; game?: Game; express?: boolean }
-  | { type: 'rank' | 'new' | 'sync' | 'settings' | 'goal' | 'filters' }
+  | { type: 'rank' | 'new' | 'sync' | 'settings' | 'goal' | 'filters' | 'install' }
   | { type: 'image'; src: string }
   | { type: 'match'; game: Game }
   | { type: 'merge'; data: Sync; queue: Queue }

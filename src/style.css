@@ -463,6 +463,9 @@ nav button.active:not(:disabled):hover {
   font-weight: 650;
   box-shadow: inset 3px 0 var(--mint);
 }
+nav .installApp {
+  color: var(--mint);
+}
 nav .bottom {
   margin-top: auto;
   padding-top: 24px;

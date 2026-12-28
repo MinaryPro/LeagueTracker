@@ -15,21 +15,27 @@ export default defineConfig(({ mode }) => ({
         dev.middlewares.use(api(loadEnv(mode, process.cwd(), ['RIOT_', 'FIREBASE_'])))
       },
       generateBundle(_, bundle) {
+        const publicFiles = [
+          './rift.png',
+          './logo.svg',
+          './manifest.webmanifest',
+          './apple-touch-icon.png',
+          './app-192.png',
+          './app-512.png',
+          './app-maskable.png',
+        ]
         const files = [
           './',
           './index.html',
-          './rift.png',
-          './logo.svg',
+          ...publicFiles,
           ...Object.keys(bundle)
             .filter((f) => f.startsWith('assets/') && !f.includes('/ocr-'))
             .map((f) => './' + f),
         ]
         const code = readFileSync('server/sw.js', 'utf8')
-        const version = createHash('sha256')
-          .update(code + JSON.stringify(files))
-          .update(readFileSync('public/rift.png'))
-          .digest('hex')
-          .slice(0, 12)
+        const hash = createHash('sha256').update(code + JSON.stringify(files))
+        for (const file of publicFiles) hash.update(readFileSync('public/' + file))
+        const version = hash.digest('hex').slice(0, 12)
         this.emitFile({
           type: 'asset',
           fileName: 'sw.js',
