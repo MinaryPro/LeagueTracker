@@ -925,6 +925,25 @@ test('journal Firebase récupéré sur un deuxième appareil sans import JSON', 
   } finally {
     await second.close()
   }
+  const third = await browser.newContext({ baseURL: 'http://127.0.0.1:4189', serviceWorkers: 'block' })
+  try {
+    const device = await third.newPage()
+    await device.goto('/')
+    await navigate(device, 'Paramètres')
+    await device.getByLabel('Nom du profil', { exact: true }).fill('Portable')
+    await device.getByText('Enregistrer le profil', { exact: true }).click()
+    await expect(device.locator('.profile strong')).toHaveText('Portable')
+    await prepare(device)
+    await device.getByRole('button', { name: 'Réunir les profils' }).click({ timeout: 8000 })
+    const names = ['Mon profil', 'Profil final', 'Portable', '+ Nouveau profil']
+    await expect(device.locator('.profile select option')).toHaveText(names)
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await expect(page.locator('.profile select option')).toHaveText(names)
+    await device.reload()
+    await expect(device.locator('.profile select option')).toHaveText(names)
+  } finally {
+    await third.close()
+  }
 })
 
 test('installation proposée une seule fois après acceptation dans le navigateur', async ({ page }) => {

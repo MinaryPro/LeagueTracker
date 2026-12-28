@@ -56,7 +56,7 @@ export type Tracker = {
     conflict: boolean
     busy: boolean
     exportBackup: () => Promise<void>
-    sync: (intent?: 'publish' | 'local' | 'remote' | 'download') => Promise<void>
+    sync: (intent?: 'publish' | 'local' | 'remote' | 'download' | 'combine') => Promise<void>
   }
   syncResult: string
 }

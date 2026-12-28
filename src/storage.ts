@@ -33,11 +33,19 @@ export async function load(): Promise<State> {
     conn.close()
   }
 }
-export type JournalBaseline = { generation: string; hash: string }
+export type JournalBaseline = {
+  generation: string
+  hash: string
+  profiles?: (readonly [string, string])[]
+}
 export async function journalBaseline(uid: string): Promise<JournalBaseline | undefined> {
   const conn = await db()
   try {
-    return await conn.get('journal', 'firebase-baseline:' + uid)
+    const tx = conn.transaction('journal')
+    const record = await tx.store.get('active')
+    if ((record?.revision ?? 0) !== revision)
+      throw new RangeError('Journal modifié dans un autre onglet. Recharge cette page.')
+    return await tx.store.get('firebase-baseline:' + uid)
   } finally {
     conn.close()
   }

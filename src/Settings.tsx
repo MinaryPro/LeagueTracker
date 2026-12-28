@@ -598,6 +598,13 @@ export function SettingsPage() {
                 {cloudJournal.conflict ? (
                   <>
                     <button
+                      className="primary"
+                      disabled={cloudJournal.busy}
+                      onClick={() => void cloudJournal.sync('combine')}
+                    >
+                      Réunir les profils
+                    </button>
+                    <button
                       disabled={cloudJournal.busy}
                       onClick={() => void cloudJournal.sync('download')}
                     >

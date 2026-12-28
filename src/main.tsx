@@ -1,5 +1,5 @@
 import { InstallButton, InstallGuide } from './InstallApp'
-import { isEmptyJournal, journalAction } from './journalPolicy'
+import { isEmptyJournal, journalAction, combineProfiles, profileHashes } from './journalPolicy'
 import type { Manifest } from './journalFirestore'
 import { AccessProvider, useAccess } from './access'
 import { createRoot } from 'react-dom/client'
@@ -437,7 +437,7 @@ function App({ initial }: { initial: State }) {
   const latest = useRef({ state, busy, modal, demo, uid: access.uid })
   latest.current = { state, busy, modal, demo, uid: access.uid }
 
-  async function syncJournal(intent?: 'publish' | 'local' | 'remote' | 'download') {
+  async function syncJournal(intent?: 'publish' | 'local' | 'remote' | 'download' | 'combine') {
     const uid = access.uid
     const usable = () =>
       latest.current.uid === uid &&
@@ -451,7 +451,7 @@ function App({ initial }: { initial: State }) {
       setCloudMessage('Hors ligne. La synchronisation reprendra à la reconnexion.')
       return
     }
-    if (!intent && cloudConflict) return
+
     cloudRunning.current = true
     setCloudBusy(true)
     try {
@@ -464,7 +464,7 @@ function App({ initial }: { initial: State }) {
         journalHash(bytes),
       ])
       if (!usable()) return
-      if (intent === 'download' || intent === 'local' || intent === 'remote') {
+      if (intent && intent !== 'publish') {
         if (!remote || remote.generation !== cloudConflict?.generation) {
           setCloudConflict(remote)
           setCloudMessage('Le journal distant a changé. Vérifie les deux versions avant de choisir.')
@@ -492,8 +492,11 @@ function App({ initial }: { initial: State }) {
           download(copy)
         }
         const next = await cloud.write(remote, bytes, hash)
-        await saveBaseline(uid, next)
-      } else if (remote && (intent === 'remote' || action === 'pull')) {
+        await saveBaseline(uid, { ...next, profiles: await profileHashes(state) })
+      } else if (
+        remote &&
+        (intent === 'remote' || action === 'pull' || action === 'conflict' || intent === 'combine')
+      ) {
         const canApply = () => {
           if (!usable()) return false
           if (!settingsDrafts.current.size) return true
@@ -503,12 +506,45 @@ function App({ initial }: { initial: State }) {
           return false
         }
         if (!canApply()) return
-        const next = await cloud.read(remote)
+        if (
+          action === 'conflict' &&
+          intent !== 'remote' &&
+          intent !== 'combine' &&
+          !baseline?.profiles
+        ) {
+          setCloudConflict(remote)
+          setCloudMessage(
+            'Cet appareil et Firebase ont chacun un journal. Réunis les profils pour les retrouver sur les deux appareils.',
+          )
+          return
+        }
+        const incoming = await cloud.read(remote)
         if (!canApply()) return
+        const mergeProfiles = intent === 'combine' || (intent !== 'remote' && action === 'conflict')
+        const next = mergeProfiles
+          ? await combineProfiles(state, incoming, baseline?.profiles)
+          : incoming
+        if (!next) {
+          setCloudConflict(remote)
+          setCloudMessage(
+            'Un même profil a des modifications incompatibles. Les deux journaux sont conservés. Exporte chaque version avant de choisir.',
+          )
+          return
+        }
+        const profiles = await profileHashes(next)
+        if (!canApply()) return
+        let saved = { generation: remote.generation, hash: remote.hash }
+        if (mergeProfiles) {
+          const merged = new TextEncoder().encode(JSON.stringify(next))
+          const mergedHash = await journalHash(merged)
+          if (!canApply()) return
+          if (mergedHash !== remote.hash) saved = await cloud.write(remote, merged, mergedHash)
+          if (!canApply()) return
+        }
         writing.current = true
         try {
           if (intent === 'remote') download(state)
-          await save(next, false, { uid, baseline: remote })
+          await save(next, false, { uid, baseline: { ...saved, profiles } })
           set(next)
           setFilter(emptyFilter)
           setSyncReport(undefined)
@@ -521,12 +557,10 @@ function App({ initial }: { initial: State }) {
           writing.current = false
         }
       } else if (remote && action === 'same') {
-        if (baseline?.generation !== remote.generation) await saveBaseline(uid, remote)
-      } else if (remote && action === 'conflict') {
-        setCloudConflict(remote)
-        setCloudMessage('Deux versions du journal ont été modifiées. Choisis laquelle utiliser.')
-        return
+        if (baseline?.generation !== remote.generation || !baseline.profiles)
+          await saveBaseline(uid, { ...remote, profiles: await profileHashes(state) })
       } else {
+        setCloudConflict(undefined)
         setCloudMessage(
           action === 'missing'
             ? 'Journal distant introuvable. Ta copie locale est conservée.'
