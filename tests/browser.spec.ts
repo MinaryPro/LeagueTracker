@@ -870,6 +870,10 @@ test('journal Firebase récupéré sur un deuxième appareil sans import JSON', 
     await expect(device.getByText('Accès Riot autorisé')).toBeVisible()
   }
   await prepare(page)
+  await page.getByRole('button', { name: 'Profil', exact: true }).click()
+  await page.locator('dialog').getByLabel('Nom du profil').fill('Deuxième profil')
+  await page.getByText('Créer le profil', { exact: true }).click()
+  await expect(page.locator('.profile strong')).toHaveText('Deuxième profil')
   await navigate(page, 'Dashboard')
   await add(page)
   const form = page.locator('dialog')
@@ -886,6 +890,33 @@ test('journal Firebase récupéré sur un deuxième appareil sans import JSON', 
     const device = await second.newPage()
     await device.goto('/')
     await prepare(device)
+    // Stay on the sign-in page until the profiles arrive, without manually switching pages.
+    await expect(device.getByLabel('Nom du profil', { exact: true })).toHaveValue('Deuxième profil')
+    await expect(device.locator('.profile select option')).toHaveText([
+      'Mon profil',
+      'Deuxième profil',
+      '+ Nouveau profil',
+    ])
+    const profileName = device.getByLabel('Nom du profil', { exact: true })
+    await profileName.fill('Saisie en cours')
+    const renameRemote = async (name: string) => {
+      const copy = JSON.parse(remote!.value)
+      copy.profiles[1].name = name
+      const value = JSON.stringify(copy)
+      const hash = Array.from(
+        new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))),
+      ).join(',')
+      remote = { generation: crypto.randomUUID(), hash, value }
+      await device.evaluate(() => window.dispatchEvent(new Event('online')))
+    }
+    await renameRemote('Profil renommé')
+    await expect(device.getByText(/Des profils sont disponibles sur Firebase/)).toBeVisible()
+    await expect(profileName).toHaveValue('Saisie en cours')
+    await navigate(device, 'Historique')
+    await expect(device.locator('.profile strong')).toHaveText('Profil renommé')
+    await navigate(device, 'Paramètres')
+    await renameRemote('Profil final')
+    await expect(profileName).toHaveValue('Profil final')
     await navigate(device, 'Historique')
     await expect(device.locator('.game summary')).toContainText('13 LP')
     await expect(device.locator('.game summary')).toContainText('Perso 8/10')

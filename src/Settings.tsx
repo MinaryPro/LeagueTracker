@@ -1,5 +1,5 @@
 import { GoogleAccess } from './access'
-import { useState, type FormEvent } from 'react'
+import { useLayoutEffect, useState, type FormEvent } from 'react'
 import { Database, Download, ExternalLink, Plus, Shield, Trash2, UserRound } from 'lucide-react'
 import { Dialog, Panel, Select, useTracker } from './ui'
 import {
@@ -53,9 +53,24 @@ export function NewProfile() {
     </Dialog>
   )
 }
+// Keep drafts protected even if sign-in completes while a field is being edited.
+function useSettingsDraft(form: string, dirty: boolean) {
+  const { settingsDrafts } = useTracker()
+  useLayoutEffect(() => {
+    if (!dirty) return
+    settingsDrafts.add(form)
+    return () => {
+      settingsDrafts.delete(form)
+    }
+  }, [settingsDrafts, form, dirty])
+}
+
 export function ProfileForm({ modal = false }: { modal?: boolean }) {
   const { p, update, notify, open, demo, setFilter } = useTracker()
-  const [draft, set] = useState(p)
+  const [edits, set] = useState<Profile>()
+  const [readingImage, setReadingImage] = useState(false)
+  const draft = edits ?? p
+  useSettingsDraft('profil', !modal && (readingImage || !!edits))
   const field = (k: 'riot' | 'tag' | 'name' | 'season', text: string, placeholder = '') => (
     <label>
       {text}
@@ -100,6 +115,7 @@ export function ProfileForm({ modal = false }: { modal?: boolean }) {
     })
     if (!result.success) return notify('Vérifie les champs du profil.')
     if (await update(result.data, modal)) {
+      set(undefined)
       if (p.queue !== data.queue) setFilter({ days: 0, role: '', champ: '' })
       if (modal && !demo && data.tag) open({ type: 'sync' })
       else
@@ -188,10 +204,13 @@ export function ProfileForm({ modal = false }: { modal?: boolean }) {
                       const f = e.target.files?.[0]
                       if (f)
                         try {
+                          setReadingImage(true)
                           const url = await picture(f)
-                          set((d) => ({ ...d, [k]: url }))
+                          set((d) => ({ ...(d ?? p), [k]: url }))
                         } catch (e) {
                           notify((e as Error).message)
+                        } finally {
+                          setReadingImage(false)
                         }
                     }}
                   />
@@ -338,13 +357,17 @@ function Archives() {
   const { p, update } = useTracker()
   const [rank, set] = useState<Rank>(baseRank),
     [season, name] = useState('')
+  useSettingsDraft('archives', !!season || rank !== baseRank)
   return (
     <Panel title="Saisons précédentes" icon={<Shield />}>
       <form
         className="stack"
         onSubmit={async (e) => {
           e.preventDefault()
-          if (await update({ ...p, history: [{ season, ...rank }, ...p.history] })) name('')
+          if (await update({ ...p, history: [{ season, ...rank }, ...p.history] })) {
+            name('')
+            set(baseRank)
+          }
         }}
       >
         <label>
@@ -436,6 +459,7 @@ function Extras() {
   const [name, set] = useState(''),
     [url, link] = useState(''),
     [tag, tagName] = useState('')
+  useSettingsDraft('extras', !!(name || url || tag))
   return (
     <>
       <Panel title="Tags de débrief">
@@ -563,7 +587,7 @@ export function SettingsPage() {
         {!demo && cloudJournal && (
           <Panel title="Journal Firebase" icon={<Database />}>
             <div className="stack">
-              <small>Synchronise les parties, les notes et les réglages entre tes appareils.</small>
+              <small>Profils, parties, notes et réglages partagés entre tes appareils.</small>
               <p role="status">
                 {cloudJournal.busy ? 'Synchronisation du journal…' : cloudJournal.message}
               </p>

@@ -17,7 +17,10 @@ export function journalAction({
   remoteGeneration?: string
   publish: boolean
 }) {
-  if (!remoteGeneration) return publish ? 'push' : baseGeneration ? 'missing' : 'idle'
+  if (!remoteGeneration) {
+    if (publish && !empty) return 'push'
+    return baseGeneration ? 'missing' : 'idle'
+  }
   if (localHash === remoteHash) return 'same'
   if ((!baseGeneration && empty) || localHash === baseHash) return 'pull'
   if (baseGeneration === remoteGeneration) return 'push'

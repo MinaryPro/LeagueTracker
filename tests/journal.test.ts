@@ -8,6 +8,7 @@ const remote = { remoteHash: 'remote', remoteGeneration: '2' }
 
 test('le premier envoi est volontaire et un nouvel appareil récupère le journal', () => {
   assert.equal(journalAction(local), 'idle')
+  assert.equal(journalAction({ ...local, empty: true, publish: true }), 'idle')
   assert.equal(journalAction({ ...local, publish: true }), 'push')
   assert.equal(journalAction({ ...local, ...remote, empty: true }), 'pull')
   assert.equal(journalAction({ ...local, ...remote, publish: true }), 'conflict')

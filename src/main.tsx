@@ -429,8 +429,9 @@ function App({ initial }: { initial: State }) {
   const [cloudConflict, setCloudConflict] = useState<Manifest>()
   const [cloudBusy, setCloudBusy] = useState(false)
   const cloudRunning = useRef(false)
-  const latest = useRef({ state, busy, modal, demo, uid: access.uid, page })
-  latest.current = { state, busy, modal, demo, uid: access.uid, page }
+  const settingsDrafts = useRef(new Set<string>())
+  const latest = useRef({ state, busy, modal, demo, uid: access.uid })
+  latest.current = { state, busy, modal, demo, uid: access.uid }
 
   async function syncJournal(intent?: 'publish' | 'local' | 'remote' | 'download') {
     const uid = access.uid
@@ -441,10 +442,14 @@ function App({ initial }: { initial: State }) {
       !latest.current.busy &&
       !latest.current.modal &&
       !writing.current
-    if (!uid || cloudRunning.current || !navigator.onLine || !usable()) return
+    if (!uid || cloudRunning.current || !usable()) return
+    if (!navigator.onLine) {
+      setCloudMessage('Hors ligne. La synchronisation reprendra à la reconnexion.')
+      return
+    }
     if (!intent && cloudConflict) return
     cloudRunning.current = true
-    if (intent) setCloudBusy(true)
+    setCloudBusy(true)
     try {
       const { journalFirestore, journalHash } = await import('./journalFirestore')
       const cloud = journalFirestore(uid)
@@ -485,16 +490,29 @@ function App({ initial }: { initial: State }) {
         const next = await cloud.write(remote, bytes, hash)
         await saveBaseline(uid, next)
       } else if (remote && (intent === 'remote' || action === 'pull')) {
-        // Settings can contain unsaved profile fields. Apply there only on an explicit action.
-        if (latest.current.page === 'Paramètres' && !intent) return
+        const canApply = () => {
+          if (!usable()) return false
+          if (!settingsDrafts.current.size) return true
+          setCloudMessage(
+            'Des profils sont disponibles sur Firebase. Enregistre tes modifications en cours ou quitte les paramètres pour les récupérer.',
+          )
+          return false
+        }
+        if (!canApply()) return
         const next = await cloud.read(remote)
-        if (!usable() || (latest.current.page === 'Paramètres' && !intent)) return
+        if (!canApply()) return
         writing.current = true
         try {
           if (intent === 'remote') download(state)
           await save(next, false, { uid, baseline: remote })
           set(next)
           setFilter(emptyFilter)
+          setSyncReport(undefined)
+          notify(
+            next.profiles.length === 1
+              ? '1 profil récupéré depuis Firebase.'
+              : next.profiles.length + ' profils récupérés depuis Firebase.',
+          )
         } finally {
           writing.current = false
         }
@@ -508,7 +526,9 @@ function App({ initial }: { initial: State }) {
         setCloudMessage(
           action === 'missing'
             ? 'Journal distant introuvable. Ta copie locale est conservée.'
-            : 'Aucun journal dans Firebase. Active la synchronisation depuis ton appareil principal.',
+            : isEmptyJournal(state)
+              ? 'Aucun journal dans Firebase. Lance le premier envoi sur l’appareil qui contient tes profils.'
+              : 'Aucun journal dans Firebase. Clique sur « Synchroniser le journal » pour envoyer tes profils.',
         )
         return
       }
@@ -527,7 +547,7 @@ function App({ initial }: { initial: State }) {
         )
     } finally {
       cloudRunning.current = false
-      if (intent) setCloudBusy(false)
+      setCloudBusy(false)
     }
   }
 
@@ -538,7 +558,7 @@ function App({ initial }: { initial: State }) {
     setCloudMessage('')
   }, [access.uid])
   useEffect(() => {
-    if (!access.uid || demo) return
+    if (!access.uid || demo || busy || modal) return
     const check = () => {
       if (document.visibilityState === 'visible') void checkJournal.current()
     }
@@ -552,7 +572,7 @@ function App({ initial }: { initial: State }) {
       window.removeEventListener('online', check)
       document.removeEventListener('visibilitychange', check)
     }
-  }, [access.uid, state, demo])
+  }, [access.uid, state, demo, busy, modal, page])
   async function sync() {
     if (busy || demo || writing.current) return
     const report = (text: string) => setSyncReport({ profile: p.id, queue: p.queue, text })
@@ -677,6 +697,7 @@ function App({ initial }: { initial: State }) {
         toggleDemo,
         busy,
         sync,
+        settingsDrafts: settingsDrafts.current,
         cloudJournal: access.uid
           ? {
               message: cloudMessage,

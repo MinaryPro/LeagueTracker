@@ -50,6 +50,7 @@ export type Tracker = {
   busy: boolean
   sync: () => void
   rememberTeam: (key: string, roster: NonNullable<Game['roster']>) => void
+  settingsDrafts: Set<string>
   cloudJournal?: {
     message: string
     conflict: boolean
