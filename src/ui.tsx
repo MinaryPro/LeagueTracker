@@ -50,6 +50,13 @@ export type Tracker = {
   busy: boolean
   sync: () => void
   rememberTeam: (key: string, roster: NonNullable<Game['roster']>) => void
+  cloudJournal?: {
+    message: string
+    conflict: boolean
+    busy: boolean
+    exportBackup: () => Promise<void>
+    sync: (intent?: 'publish' | 'local' | 'remote' | 'download') => Promise<void>
+  }
   syncResult: string
 }
 export const Context = createContext<Tracker>(null!)

@@ -1,0 +1,17 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function journalOwner(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && uid == 'REMPLACER_PAR_TON_UID_FIREBASE'
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    match /journals/{uid} {
+      allow get, create, update: if journalOwner(uid);
+      match /chunks/{chunk} {
+        allow get, create, update, delete: if journalOwner(uid);
+      }
+    }
+  }
+}

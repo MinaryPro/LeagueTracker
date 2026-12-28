@@ -13,7 +13,7 @@ type Phase =
   | 'authorized'
   | 'denied'
   | 'unavailable'
-type State = { phase: Phase; message?: string; email?: string }
+type State = { phase: Phase; message?: string; email?: string; uid?: string }
 type Path = 'sync' | 'detail'
 export type RiotRequest = (path: Path, body: unknown, signal: AbortSignal) => Promise<Response>
 type Access = State & {
@@ -108,7 +108,7 @@ export function AccessProvider({ children }: { children: ReactNode }) {
           )
           const ok = response.ok && (await response.json()).authorized === true
           if (!active || controller.signal.aborted) return
-          if (ok) set({ phase: 'authorized', email })
+          if (ok) set({ phase: 'authorized', email, uid: user.uid })
           else if (response.status === 403) set({ phase: 'denied', email, message: denied })
           else
             set({

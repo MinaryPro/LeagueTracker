@@ -1,14 +1,14 @@
 import { test, expect, type Page } from '@playwright/test'
 test.use({ serviceWorkers: 'block' })
 // Only the browser fixture intercepts the SDK chunk. Production has no test login switch.
-async function mockGoogle(page: Page, allowed = true) {
+async function mockGoogle(page: Page, allowed = true, uid?: string) {
   await page.route('**/assets/firebaseClient-*.js', (r) =>
     r.fulfill({
       contentType: 'text/javascript',
       body: `
     export default function(){
       let observe
-      const user={email:'tracker@example.com',getIdToken:async force=>force?'renewed-token':'firebase-test-token'}
+      const user={uid:${JSON.stringify(uid)},email:'tracker@example.com',getIdToken:async force=>force?'renewed-token':'firebase-test-token'}
       return {
         subscribe(listener){
           observe=listener
@@ -836,4 +836,62 @@ test('synchronisation automatique uniquement après restauration de la session a
   await expect(page.getByText('Se connecter avec Google')).toBeVisible()
   await expect(page.locator('dialog')).toHaveCount(0)
   expect(calls).toBe(2)
+})
+
+test('journal Firebase récupéré sur un deuxième appareil sans import JSON', async ({
+  page,
+  browser,
+}) => {
+  let remote: { generation: string; hash: string; value: string } | undefined
+  async function prepare(device: Page) {
+    await device.route('https://ddragon.leagueoflegends.com/**', (r) => r.abort())
+    await device.route('**/assets/journalFirestore-*.js', (r) =>
+      r.fulfill({
+        contentType: 'text/javascript',
+        body: `
+        export const journalHash = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).join(',')
+        export const journalFirestore = () => ({
+          head: async () => (await (await fetch('/mock-journal')).json()) ?? undefined,
+          read: async head => JSON.parse(head.value),
+          write: async (old, bytes, hash) => (await fetch('/mock-journal', {
+            method:'POST',body:JSON.stringify({generation: crypto.randomUUID(),hash,value:new TextDecoder().decode(bytes)})
+          })).json()
+        })
+      `,
+      }),
+    )
+    await device.route('**/mock-journal', (r) => {
+      if (r.request().method() === 'POST') remote = r.request().postDataJSON()
+      return r.fulfill({ json: remote ?? null })
+    })
+    await mockGoogle(device, true, 'journal-owner')
+    await navigate(device, 'Paramètres')
+    await login(device)
+    await expect(device.getByText('Accès Riot autorisé')).toBeVisible()
+  }
+  await prepare(page)
+  await navigate(page, 'Dashboard')
+  await add(page)
+  const form = page.locator('dialog')
+  await form.getByLabel('Champion', { exact: true }).fill('Yone')
+  await form.getByLabel('LP', { exact: true }).fill('13')
+  await form.getByLabel('Commentaire').fill('Débrief de mon appareil principal')
+  await form.getByLabel('Note personnelle 8', { exact: true }).click()
+  await form.getByText('Enregistrer', { exact: true }).click()
+  await navigate(page, 'Paramètres')
+  await page.getByRole('button', { name: 'Synchroniser le journal' }).click()
+  await expect(page.getByText('Journal synchronisé avec Firebase.')).toBeVisible()
+  const second = await browser.newContext({ baseURL: 'http://127.0.0.1:4189', serviceWorkers: 'block' })
+  try {
+    const device = await second.newPage()
+    await device.goto('/')
+    await prepare(device)
+    await navigate(device, 'Historique')
+    await expect(device.locator('.game summary')).toContainText('13 LP')
+    await expect(device.locator('.game summary')).toContainText('Perso 8/10')
+    await device.locator('.game summary').click()
+    await expect(device.getByText('Débrief de mon appareil principal')).toBeVisible()
+  } finally {
+    await second.close()
+  }
 })

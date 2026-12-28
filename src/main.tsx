@@ -1,3 +1,5 @@
+import { isEmptyJournal, journalAction } from './journalPolicy'
+import type { Manifest } from './journalFirestore'
 import { AccessProvider, useAccess } from './access'
 import { createRoot } from 'react-dom/client'
 import { useState, useEffect, useRef } from 'react'
@@ -45,7 +47,16 @@ import {
   Dialog,
   ChampionsList,
 } from './ui'
-import { load, save, cachedTeams, detailKey } from './storage'
+import {
+  load,
+  save,
+  cachedTeams,
+  detailKey,
+  download,
+  journalBaseline,
+  saveBaseline,
+  cloudBackup,
+} from './storage'
 import { merge } from './ranks'
 import { SyncDialog, MergeDialog, Quota, fetchGames, candidates } from './sync'
 import { demoState } from './demo'
@@ -414,6 +425,134 @@ function App({ initial }: { initial: State }) {
     return ok
   }
   const access = useAccess()
+  const [cloudMessage, setCloudMessage] = useState('')
+  const [cloudConflict, setCloudConflict] = useState<Manifest>()
+  const [cloudBusy, setCloudBusy] = useState(false)
+  const cloudRunning = useRef(false)
+  const latest = useRef({ state, busy, modal, demo, uid: access.uid, page })
+  latest.current = { state, busy, modal, demo, uid: access.uid, page }
+
+  async function syncJournal(intent?: 'publish' | 'local' | 'remote' | 'download') {
+    const uid = access.uid
+    const usable = () =>
+      latest.current.uid === uid &&
+      latest.current.state === state &&
+      !latest.current.demo &&
+      !latest.current.busy &&
+      !latest.current.modal &&
+      !writing.current
+    if (!uid || cloudRunning.current || !navigator.onLine || !usable()) return
+    if (!intent && cloudConflict) return
+    cloudRunning.current = true
+    if (intent) setCloudBusy(true)
+    try {
+      const { journalFirestore, journalHash } = await import('./journalFirestore')
+      const cloud = journalFirestore(uid)
+      const bytes = new TextEncoder().encode(JSON.stringify(state))
+      const [remote, baseline, hash] = await Promise.all([
+        cloud.head(),
+        journalBaseline(uid),
+        journalHash(bytes),
+      ])
+      if (!usable()) return
+      if (intent === 'download' || intent === 'local' || intent === 'remote') {
+        if (!remote || remote.generation !== cloudConflict?.generation) {
+          setCloudConflict(remote)
+          setCloudMessage('Le journal distant a changé. Vérifie les deux versions avant de choisir.')
+          return
+        }
+      }
+      const action = journalAction({
+        empty: isEmptyJournal(state),
+        localHash: hash,
+        remoteHash: remote?.hash,
+        remoteGeneration: remote?.generation,
+        baseHash: baseline?.hash,
+        baseGeneration: baseline?.generation,
+        publish: intent === 'publish',
+      })
+      if (intent === 'download' && remote) {
+        const copy = await cloud.read(remote)
+        if (usable()) download(copy)
+        return
+      }
+      if (intent === 'local' || (intent !== 'remote' && action === 'push')) {
+        if (intent === 'local' && remote) {
+          const copy = await cloud.read(remote)
+          if (!usable()) return
+          download(copy)
+        }
+        const next = await cloud.write(remote, bytes, hash)
+        await saveBaseline(uid, next)
+      } else if (remote && (intent === 'remote' || action === 'pull')) {
+        // Settings can contain unsaved profile fields. Apply there only on an explicit action.
+        if (latest.current.page === 'Paramètres' && !intent) return
+        const next = await cloud.read(remote)
+        if (!usable() || (latest.current.page === 'Paramètres' && !intent)) return
+        writing.current = true
+        try {
+          if (intent === 'remote') download(state)
+          await save(next, false, { uid, baseline: remote })
+          set(next)
+          setFilter(emptyFilter)
+        } finally {
+          writing.current = false
+        }
+      } else if (remote && action === 'same') {
+        if (baseline?.generation !== remote.generation) await saveBaseline(uid, remote)
+      } else if (remote && action === 'conflict') {
+        setCloudConflict(remote)
+        setCloudMessage('Deux versions du journal ont été modifiées. Choisis laquelle utiliser.')
+        return
+      } else {
+        setCloudMessage(
+          action === 'missing'
+            ? 'Journal distant introuvable. Ta copie locale est conservée.'
+            : 'Aucun journal dans Firebase. Active la synchronisation depuis ton appareil principal.',
+        )
+        return
+      }
+      if (latest.current.uid === uid) {
+        setCloudConflict(undefined)
+        setCloudMessage('Journal synchronisé avec Firebase.')
+      }
+    } catch (error) {
+      if (latest.current.uid === uid)
+        setCloudMessage(
+          (error as { code?: string })?.code === 'permission-denied'
+            ? 'Firebase refuse l’accès au journal. Vérifie les règles Firestore.'
+            : error instanceof RangeError
+              ? error.message
+              : 'Synchronisation du journal indisponible. Tes données restent sur cet appareil.',
+        )
+    } finally {
+      cloudRunning.current = false
+      if (intent) setCloudBusy(false)
+    }
+  }
+
+  const checkJournal = useRef(syncJournal)
+  checkJournal.current = syncJournal
+  useEffect(() => {
+    setCloudConflict(undefined)
+    setCloudMessage('')
+  }, [access.uid])
+  useEffect(() => {
+    if (!access.uid || demo) return
+    const check = () => {
+      if (document.visibilityState === 'visible') void checkJournal.current()
+    }
+    const timer = window.setTimeout(check, 700)
+    const interval = window.setInterval(check, 15000)
+    window.addEventListener('online', check)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      window.clearTimeout(timer)
+      window.clearInterval(interval)
+      window.removeEventListener('online', check)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [access.uid, state, demo])
   async function sync() {
     if (busy || demo || writing.current) return
     const report = (text: string) => setSyncReport({ profile: p.id, queue: p.queue, text })
@@ -538,6 +677,26 @@ function App({ initial }: { initial: State }) {
         toggleDemo,
         busy,
         sync,
+        cloudJournal: access.uid
+          ? {
+              message: cloudMessage,
+              conflict: !!cloudConflict,
+              busy: cloudBusy,
+              sync: syncJournal,
+              exportBackup: async () => {
+                const uid = access.uid!
+                try {
+                  const backup = await cloudBackup(uid)
+                  if (latest.current.uid === uid) {
+                    if (backup) download(backup)
+                    else notify('Aucune copie avant récupération du journal Firebase.')
+                  }
+                } catch {
+                  notify('Impossible de lire la copie locale précédente.')
+                }
+              },
+            }
+          : undefined,
         rememberTeam: (key, roster) => setTeams((prev) => new Map(prev).set(key, roster)),
         syncResult: syncReport?.profile === p.id && syncReport.queue === p.queue ? syncReport.text : '',
       }}

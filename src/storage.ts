@@ -33,7 +33,37 @@ export async function load(): Promise<State> {
     conn.close()
   }
 }
-export async function save(state: State, backup = false) {
+export type JournalBaseline = { generation: string; hash: string }
+export async function journalBaseline(uid: string): Promise<JournalBaseline | undefined> {
+  const conn = await db()
+  try {
+    return await conn.get('journal', 'firebase-baseline:' + uid)
+  } finally {
+    conn.close()
+  }
+}
+export async function cloudBackup(uid: string): Promise<State | undefined> {
+  const conn = await db()
+  try {
+    const backup = await conn.get('journal', 'firebase-backup:' + uid)
+    return backup === undefined ? undefined : stateSchema.parse(backup)
+  } finally {
+    conn.close()
+  }
+}
+export async function saveBaseline(uid: string, baseline: JournalBaseline) {
+  const conn = await db()
+  try {
+    await conn.put('journal', baseline, 'firebase-baseline:' + uid)
+  } finally {
+    conn.close()
+  }
+}
+export async function save(
+  state: State,
+  backup = false,
+  cloud?: { uid: string; baseline: JournalBaseline },
+) {
   const validated = stateSchema.safeParse(state)
   if (!validated.success)
     throw Error('Données invalides. Vérifie le champ ' + validated.error.issues[0].path.join('.') + '.')
@@ -45,6 +75,10 @@ export async function save(state: State, backup = false) {
       throw Error('Modifications dans un autre onglet. Recharge la page.')
     if (backup) await tx.store.put(record?.state ?? initial(), 'backup')
     await tx.store.put({ state: validated.data, revision: revision + 1 }, 'active')
+    if (cloud) {
+      await tx.store.put(record?.state ?? initial(), 'firebase-backup:' + cloud.uid)
+      await tx.store.put(cloud.baseline, 'firebase-baseline:' + cloud.uid)
+    }
     await tx.done
     revision++
   } finally {

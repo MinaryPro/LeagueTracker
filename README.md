@@ -18,7 +18,7 @@ Ouvrir [http://127.0.0.1:3000](http://127.0.0.1:3000). Aucune clé n’est néce
 
 ## Activer la synchronisation Riot avec Google
 
-Le journal local fonctionne sans compte. La connexion Google autorise uniquement les requêtes vers Riot. Elle ne transfère ni les parties ni les notes vers Firebase. La déconnexion conserve les profils, les LP, les notes et les captures dans le navigateur. Les autres personnes qui ont accès à ce profil de navigateur peuvent donc consulter le journal.
+Le journal local fonctionne sans compte. La connexion Google autorise les requêtes Riot et donne accès à la synchronisation facultative du journal. La déconnexion conserve les profils, les LP, les notes et les captures dans le navigateur. Les autres personnes qui ont accès à ce profil de navigateur peuvent donc consulter le journal.
 
 ### Configurer Firebase Authentication
 
@@ -38,7 +38,7 @@ Dans **Settings → Environment Variables** du projet Vercel, cibler l’environ
 | `FIREBASE_PROJECT_ID` | `projectId` de la configuration Web Firebase | Public |
 | `FIREBASE_WEB_API_KEY` | `apiKey` de l’application Web Firebase | Public |
 
-La clé Web Firebase identifie le projet. Limiter son usage aux API nécessaires à Firebase Authentication (Identity Toolkit et Token Service). Configurer les domaines autorisés dans Firebase Authentication. Le site Vercel utilise la politique `no-referrer`. Un filtrage supplémentaire de la clé Web par référent HTTP risque donc de bloquer la connexion. Aucune clé privée de compte de service n’est nécessaire. Ne jamais publier `.env`, copier un secret dans le navigateur ou activer `FIREBASE_AUTH_EMULATOR_HOST` sur Vercel. La présence de cette dernière variable bloque les routes Riot.
+La clé Web Firebase identifie le projet. Limiter son usage aux API nécessaires à Firebase Authentication (Identity Toolkit, Token Service et Cloud Firestore si la synchronisation du journal est utilisée). Configurer les domaines autorisés dans Firebase Authentication. Le site Vercel utilise la politique `no-referrer`. Un filtrage supplémentaire de la clé Web par référent HTTP risque donc de bloquer la connexion. Aucune clé privée de compte de service n’est nécessaire. Ne jamais publier `.env`, copier un secret dans le navigateur ou activer `FIREBASE_AUTH_EMULATOR_HOST` sur Vercel. La présence de cette dernière variable bloque les routes Riot.
 
 Après validation du déploiement, vérifier la connexion du propriétaire, une synchronisation, une fiche de match, la déconnexion et le refus d’un deuxième compte. Conserver l’ancienne variable `SYNC_PASSWORD` pour la version précédente jusqu’à validation de la bascule. Cette version l’ignore et efface uniquement le code obsolète de l’onglet. Une fois la bascule validée, retirer cette variable et protéger ou désactiver les anciens déploiements encore accessibles.
 
@@ -48,6 +48,16 @@ Après validation du déploiement, vérifier la connexion du propriétaire, une 
 - La synchronisation à l’ouverture est facultative. Elle attend la restauration et la validation de la session Google. **Paramètres → Accès Google → Se déconnecter** termine la session Firebase du navigateur. Les jetons déjà émis restent valides jusqu’à leur expiration habituelle (environ une heure). Pour couper l’accès serveur, retirer l’UID autorisé et appliquer la nouvelle configuration à tous les déploiements accessibles.
 - `GET /api/status` expose seulement l’état de configuration et les paramètres Web publics. `POST /api/status` vérifie la session sans contacter Riot. `POST /api/sync` et `POST /api/detail` exigent chaque fois un jeton Firebase dans l’en-tête Authorization. Firebase Admin vérifie la signature, le projet, l’émetteur et la validité du jeton. Le serveur compare le fournisseur Google et l’UID avant tout appel Riot, même pour les réponses en cache.
 - Les réponses **401** indiquent une session absente ou invalide, **403** un compte non autorisé, **503** une configuration incomplète. Le client renouvelle le jeton une seule fois après un 401. Une clé refusée par Riot produit une erreur **502** distincte.
+
+## Synchroniser le journal entre appareils
+
+1. Dans le projet Firebase utilisé par le site, créer la base **Cloud Firestore** par défaut en mode production. Si le projet possède déjà des règles, conserver les règles des autres collections.
+2. Préparer les règles de `firestore.rules` en remplaçant le texte `REMPLACER_PAR_TON_UID_FIREBASE` par l’UID déjà configuré dans Vercel. Publier ces règles dans la console Firestore. Seul cet utilisateur Google peut lire ou écrire son journal. Le code de remplacement appartient à la configuration Firebase du propriétaire.
+3. Après la mise en ligne de cette version, ouvrir le site sur l’appareil qui possède le journal le plus complet. Se connecter et cliquer sur **Paramètres → Journal Firebase → Synchroniser le journal**. Les profils, parties, réglages, notes, LP et captures intégrées au journal sont inclus. La limite actuelle est de 6,4 Mo par journal sérialisé.
+4. Sur un nouvel appareil, se connecter au même compte Google. Un profil vierge récupère automatiquement le journal. Tant que l’appareil est connecté, visible et en ligne, le journal est vérifié toutes les 15 secondes environ. Les changements hors ligne restent dans IndexedDB et sont envoyés au retour de la connexion. La déconnexion conserve la copie locale. Le cache des chronologies et des fiches de match reste propre à chaque appareil.
+5. Si les deux versions ont changé, ouvrir **Journal Firebase** et comparer les exports. La synchronisation suspend l’envoi jusqu’au choix d’une version. Le bouton de résolution lance aussi le téléchargement de l’autre version. Le remplacement de la copie locale conserve une sauvegarde dans IndexedDB, accessible avec **Exporter la copie locale précédente**. La fusion automatique des notes et profils n’est pas effectuée.
+
+Pour tester les règles avec des identités fictives, copier les règles dans un dossier de test, remplacer le marqueur d’UID par `journal-owner` et configurer les émulateurs Auth et Firestore sur `127.0.0.1:9099` et `127.0.0.1:8080`. Lancer `node tests/journal-emulator.mjs` via `firebase emulators:exec --project demo-minary --only auth,firestore` avec cette configuration.
 
 ## Saisie rapide
 

@@ -518,7 +518,7 @@ function Extras() {
   )
 }
 export function SettingsPage() {
-  const { p, state, open, commit, go, demo } = useTracker()
+  const { p, state, open, commit, go, demo, cloudJournal } = useTracker()
   return (
     <div key={p.id} className="pair align">
       <div className="stack">
@@ -558,6 +558,49 @@ export function SettingsPage() {
               La connexion autorise les requêtes Riot. La déconnexion conserve le journal et les notes
               sur cet appareil.
             </small>
+          </Panel>
+        )}
+        {!demo && cloudJournal && (
+          <Panel title="Journal Firebase" icon={<Database />}>
+            <div className="stack">
+              <small>Synchronise les parties, les notes et les réglages entre tes appareils.</small>
+              <p role="status">
+                {cloudJournal.busy ? 'Synchronisation du journal…' : cloudJournal.message}
+              </p>
+              <div className="row wrap">
+                <button disabled={cloudJournal.busy} onClick={() => void cloudJournal.exportBackup()}>
+                  Exporter la copie locale précédente
+                </button>
+                {cloudJournal.conflict ? (
+                  <>
+                    <button
+                      disabled={cloudJournal.busy}
+                      onClick={() => void cloudJournal.sync('download')}
+                    >
+                      Télécharger la version Firebase
+                    </button>
+                    <button
+                      disabled={cloudJournal.busy}
+                      onClick={() => void cloudJournal.sync('remote')}
+                    >
+                      Utiliser Firebase et exporter la copie locale
+                    </button>
+                    <button disabled={cloudJournal.busy} onClick={() => void cloudJournal.sync('local')}>
+                      Utiliser la copie locale et exporter la version Firebase
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      disabled={cloudJournal.busy}
+                      onClick={() => void cloudJournal.sync('publish')}
+                    >
+                      Synchroniser le journal
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
           </Panel>
         )}
         <Archives />
